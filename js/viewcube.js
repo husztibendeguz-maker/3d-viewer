@@ -1,16 +1,17 @@
 // Navigation cube in the corner. Mirrors the main camera's orientation; clicking a face,
-// a bevelled edge or a corner turns the view to that direction. Built directly in Z-up coordinates
+// a rounded edge or a corner turns the view to that direction. Built directly in Z-up coordinates
 // (front = -Y, right = +X, top = +Z), with an X / Y / Z axis triad on the origin corner.
 
 import * as THREE from 'three';
 
 const H = 0.5;          // half size of the cube
-const BEVEL = 0.16;     // edge / corner chamfer
-const A = H - BEVEL;    // half size of the flat face square
+const ROUND = 0.2;      // radius of the rounded edges and corners
+const A = H - ROUND;    // half size of the flat face square
+const SEG = 8;          // segments per quarter circle
 const VIEW_HALF = 1.2;  // half size of the cube camera's view (room for the axis triad)
 
 const FACE_COLOR = 0xffffff;
-const BEVEL_COLOR = 0xe3e7ed;
+const ROUND_COLOR = 0xf1f3f6;
 const HOVER_COLOR = 0x8db4f2;
 const OUTLINE_COLOR = 0x98a2b0;
 
@@ -64,15 +65,64 @@ function letterSprite(text, color) {
   return s;
 }
 
-/** Flat polygon (3 or 4 points, any winding) facing outwards along `dir`. */
-function polygonGeometry(points, dir) {
-  const p = points.map((q) => new THREE.Vector3(...q));
-  const n = new THREE.Vector3().subVectors(p[1], p[0]).cross(new THREE.Vector3().subVectors(p[2], p[0]));
-  if (n.dot(new THREE.Vector3(...dir)) < 0) p.reverse();
-  const tris = p.length === 3 ? [p[0], p[1], p[2]] : [p[0], p[1], p[2], p[0], p[2], p[3]];
-  const g = new THREE.BufferGeometry().setFromPoints(tris);
-  g.computeVertexNormals();
+/** Smooth surface from triangles of [point, normal] pairs; each triangle is turned to face outwards. */
+function surfaceGeometry(tris) {
+  const pos = [], nrm = [];
+  const e1 = new THREE.Vector3(), e2 = new THREE.Vector3(), n = new THREE.Vector3();
+  for (const t of tris) {
+    e1.subVectors(t[1][0], t[0][0]);
+    e2.subVectors(t[2][0], t[0][0]);
+    n.crossVectors(e1, e2);
+    const ordered = n.dot(t[0][1]) < 0 ? [t[0], t[2], t[1]] : t;
+    for (const [p, q] of ordered) { pos.push(p.x, p.y, p.z); nrm.push(q.x, q.y, q.z); }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(nrm, 3));
   return g;
+}
+
+/** Quarter cylinder along axis k, between faces i (sign si) and j (sign sj). */
+function edgeGeometry(i, si, j, sj, k) {
+  const ring = [];
+  for (let s = 0; s <= SEG; s++) {
+    const a = (s / SEG) * Math.PI / 2;
+    const n = new THREE.Vector3();
+    n.setComponent(i, si * Math.cos(a));
+    n.setComponent(j, sj * Math.sin(a));
+    ring.push(n);
+  }
+  const point = (n, z) => {
+    const p = n.clone().multiplyScalar(ROUND);
+    p.setComponent(i, p.getComponent(i) + si * A);
+    p.setComponent(j, p.getComponent(j) + sj * A);
+    p.setComponent(k, z);
+    return p;
+  };
+  const tris = [];
+  for (let s = 0; s < SEG; s++) {
+    const a = ring[s], b = ring[s + 1];
+    const p00 = [point(a, -A), a], p01 = [point(a, A), a], p10 = [point(b, -A), b], p11 = [point(b, A), b];
+    tris.push([p00, p10, p11], [p00, p11, p01]);
+  }
+  return surfaceGeometry(tris);
+}
+
+/** Sphere octant at the corner with signs (sx, sy, sz). */
+function cornerGeometry(sx, sy, sz) {
+  const c = new THREE.Vector3(sx * A, sy * A, sz * A);
+  const v = (a, b) => {
+    const n = new THREE.Vector3(sx * a, sy * b, sz * (SEG - a - b)).normalize();
+    return [n.clone().multiplyScalar(ROUND).add(c), n];
+  };
+  const tris = [];
+  for (let a = 0; a < SEG; a++) {
+    for (let b = 0; b < SEG - a; b++) {
+      tris.push([v(a, b), v(a + 1, b), v(a, b + 1)]);
+      if (a + b < SEG - 1) tris.push([v(a + 1, b), v(a + 1, b + 1), v(a, b + 1)]);
+    }
+  }
+  return surfaceGeometry(tris);
 }
 
 export class ViewCube {
@@ -90,19 +140,20 @@ export class ViewCube {
     this.camera = new THREE.OrthographicCamera(-VIEW_HALF, VIEW_HALF, VIEW_HALF, -VIEW_HALF, 0.1, 10);
     this.camera.up.set(0, 0, 1);
 
-    this.scene.add(new THREE.AmbientLight(0xffffff, 1.9));
-    this.light = new THREE.DirectionalLight(0xffffff, 1.0);
+    this.scene.add(new THREE.AmbientLight(0xffffff, 1.55));
+    this.light = new THREE.DirectionalLight(0xffffff, 1.45);
     this.scene.add(this.light);
 
     this.pieces = [];
     this.faceMaterials = {};
     const outline = [];
-    const addPiece = (geo, material, dir) => {
+    const addPiece = (geo, material, dir, outlined = false) => {
       const mesh = new THREE.Mesh(geo, material);
       mesh.userData.dir = new THREE.Vector3(...dir);
       mesh.userData.baseColor = material.color.getHex();
       this.scene.add(mesh);
       this.pieces.push(mesh);
+      if (!outlined) return;
       const e = new THREE.EdgesGeometry(geo, 1);
       outline.push(...e.attributes.position.array);
       e.dispose();
@@ -119,39 +170,31 @@ export class ViewCube {
       geo.translate(f.dir[0] * H, f.dir[1] * H, f.dir[2] * H);
       const m = pieceMaterial(FACE_COLOR);
       this.faceMaterials[f.key] = m;
-      addPiece(geo, m, f.dir);
+      addPiece(geo, m, f.dir, true);
     }
 
-    // 12 bevelled edges
-    const axisPoint = (i, vi, j, vj, k, vk) => { const p = [0, 0, 0]; p[i] = vi; p[j] = vj; p[k] = vk; return p; };
+    // 12 rounded edges
     for (const [i, j, k] of [[0, 1, 2], [0, 2, 1], [1, 2, 0]]) {
       for (const si of [-1, 1]) {
         for (const sj of [-1, 1]) {
           const dir = [0, 0, 0]; dir[i] = si; dir[j] = sj;
-          const pts = [
-            axisPoint(i, si * H, j, sj * A, k, -A),
-            axisPoint(i, si * H, j, sj * A, k, A),
-            axisPoint(i, si * A, j, sj * H, k, A),
-            axisPoint(i, si * A, j, sj * H, k, -A),
-          ];
-          addPiece(polygonGeometry(pts, dir), pieceMaterial(BEVEL_COLOR), dir);
+          addPiece(edgeGeometry(i, si, j, sj, k), pieceMaterial(ROUND_COLOR), dir);
         }
       }
     }
 
-    // 8 corners
+    // 8 rounded corners
     for (const sx of [-1, 1]) {
       for (const sy of [-1, 1]) {
         for (const sz of [-1, 1]) {
-          const pts = [[sx * H, sy * A, sz * A], [sx * A, sy * H, sz * A], [sx * A, sy * A, sz * H]];
-          addPiece(polygonGeometry(pts, [sx, sy, sz]), pieceMaterial(BEVEL_COLOR), [sx, sy, sz]);
+          addPiece(cornerGeometry(sx, sy, sz), pieceMaterial(ROUND_COLOR), [sx, sy, sz]);
         }
       }
     }
 
     const lines = new THREE.BufferGeometry();
     lines.setAttribute('position', new THREE.Float32BufferAttribute(outline, 3));
-    this.scene.add(new THREE.LineSegments(lines, new THREE.LineBasicMaterial({ color: OUTLINE_COLOR })));
+    this.scene.add(new THREE.LineSegments(lines, new THREE.LineBasicMaterial({ color: OUTLINE_COLOR, transparent: true, opacity: 0.55 })));
 
     this.scene.add(this.makeTriad());
 

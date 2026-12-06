@@ -1,0 +1,586 @@
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { CSS2DRenderer } from 'three/addons/renderers/CSS2DRenderer.js';
+import { t, getLang, setLang, onLangChange, applyDom, fmt } from './i18n.js';
+import { loadModel, isSupported, extOf, prewarmCad } from './loaders.js';
+import { ViewCube } from './viewcube.js';
+import { Measure } from './measure.js';
+
+THREE.Object3D.DEFAULT_UP.set(0, 0, 1); // Z-up, like Onshape and most CAD tools
+
+const DEFAULT_COLOR = 0xa9b4c2;
+const ORTHO_HALF = 100;
+const $ = (id) => document.getElementById(id);
+const viewport = $('viewport');
+
+/* ---------------- renderer & scene ---------------- */
+
+const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.setClearColor(0x000000, 0);
+renderer.domElement.classList.add('main');
+viewport.prepend(renderer.domElement);
+
+const labelRenderer = new CSS2DRenderer();
+labelRenderer.domElement.className = 'label-layer';
+viewport.appendChild(labelRenderer.domElement);
+
+const scene = new THREE.Scene();
+const modelGroup = new THREE.Group();
+const edgesGroup = new THREE.Group();
+const overlayGroup = new THREE.Group();
+scene.add(modelGroup, edgesGroup, overlayGroup);
+
+scene.add(new THREE.HemisphereLight(0xffffff, 0x8d96a3, 1.5));
+const keyLight = new THREE.DirectionalLight(0xffffff, 1.9);
+scene.add(keyLight, keyLight.target);
+
+const edgeMaterial = new THREE.LineBasicMaterial({ color: 0x1d232c });
+const materialCache = new Map();
+
+/* ---------------- cameras & controls ---------------- */
+
+const perspCam = new THREE.PerspectiveCamera(30, 1, 0.1, 1e5);
+const orthoCam = new THREE.OrthographicCamera(-ORTHO_HALF, ORTHO_HALF, ORTHO_HALF, -ORTHO_HALF, 0.1, 1e5);
+for (const c of [perspCam, orthoCam]) c.position.set(300, -300, 300);
+let camera = orthoCam;
+
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.enableDamping = false;
+controls.zoomToCursor = true;
+controls.screenSpacePanning = true;
+controls.mouseButtons = { LEFT: THREE.MOUSE.ROTATE, MIDDLE: THREE.MOUSE.PAN, RIGHT: THREE.MOUSE.PAN };
+controls.touches = { ONE: THREE.TOUCH.ROTATE, TWO: THREE.TOUCH.DOLLY_PAN };
+controls.addEventListener('change', invalidate);
+controls.addEventListener('start', () => { anim = null; });
+
+let model = null; // { name, box, sphere, triangles, parts }
+let needsRender = true;
+let anim = null;
+
+function invalidate() { needsRender = true; }
+
+/* ---------------- view cube & measurement ---------------- */
+
+const VIEWS = {
+  front: [0, -1, 0], back: [0, 1, 0], left: [-1, 0, 0], right: [1, 0, 0],
+  top: [0, 0, 1], bottom: [0, 0, -1], iso: [1, -1, 1],
+};
+
+const viewCube = new ViewCube(viewport, (d) => turnTo(d));
+
+const measure = new Measure({
+  group: overlayGroup,
+  dom: renderer.domElement,
+  getCamera: () => camera,
+  getMeshes: () => modelGroup.children,
+  invalidate,
+  onChange: renderMeasureList,
+  onHint: (txt) => { const h = $('hint'); h.classList.toggle('hidden', !txt); if (txt) h.textContent = txt; },
+  t,
+  fmt,
+});
+
+/* ---------------- resize & render loop ---------------- */
+
+function resize() {
+  const w = viewport.clientWidth, h = viewport.clientHeight;
+  if (!w || !h) return;
+  renderer.setSize(w, h, false);
+  labelRenderer.setSize(w, h);
+  const aspect = w / h;
+  perspCam.aspect = aspect;
+  perspCam.updateProjectionMatrix();
+  orthoCam.left = -ORTHO_HALF * aspect;
+  orthoCam.right = ORTHO_HALF * aspect;
+  orthoCam.top = ORTHO_HALF;
+  orthoCam.bottom = -ORTHO_HALF;
+  orthoCam.updateProjectionMatrix();
+  viewCube.resize();
+  invalidate();
+}
+new ResizeObserver(resize).observe(viewport);
+
+const _dir = new THREE.Vector3(), _v = new THREE.Vector3(), _up = new THREE.Vector3(), _right = new THREE.Vector3();
+
+/** Keeps near/far planes tight around the model for good depth precision. */
+function updateClipping() {
+  const s = model ? model.sphere : new THREE.Sphere(new THREE.Vector3(), 100);
+  const R = Math.max(s.radius, 1e-3) * 1.05;
+  camera.getWorldDirection(_dir);
+  let dc = _v.copy(s.center).sub(camera.position).dot(_dir);
+  if (camera.isOrthographicCamera) {
+    if (dc - R < R * 0.1) { // camera too close for an ortho view: move it back (does not change the picture)
+      const push = R * 1.1 - dc + R;
+      camera.position.addScaledVector(_dir, -push);
+      camera.updateMatrixWorld();
+      dc += push;
+    }
+    camera.near = Math.max(dc - R, 1e-4);
+    camera.far = dc + R;
+  } else {
+    camera.near = Math.max(dc - R, (dc + R) * 0.0005, 1e-4);
+    camera.far = Math.max(dc + R, camera.near * 10);
+  }
+  camera.updateProjectionMatrix();
+}
+
+function updateLight() {
+  camera.getWorldDirection(_dir);
+  _up.set(0, 1, 0).applyQuaternion(camera.quaternion);
+  _right.set(1, 0, 0).applyQuaternion(camera.quaternion);
+  keyLight.target.position.copy(controls.target);
+  keyLight.position.copy(controls.target).addScaledVector(_dir, -1).addScaledVector(_up, 0.7).addScaledVector(_right, -0.4);
+}
+
+function frame(now) {
+  requestAnimationFrame(frame);
+  if (anim) stepAnim(now);
+  if (!needsRender) return;
+  needsRender = false;
+  camera.updateMatrixWorld();
+  updateClipping();
+  updateLight();
+  renderer.render(scene, camera);
+  labelRenderer.render(scene, camera);
+  viewCube.render(camera);
+}
+requestAnimationFrame(frame);
+
+/* ---------------- camera animation, views, fit ---------------- */
+
+function currentDir() { return camera.position.clone().sub(controls.target).normalize(); }
+
+function safeDir(v) {
+  const d = new THREE.Vector3().copy(v).normalize();
+  if (Math.abs(d.x) < 1e-6 && Math.abs(d.y) < 1e-6) d.y = -1e-4; // looking straight down/up: keep "front" at the bottom
+  return d.normalize();
+}
+
+function flyTo({ target, dir, dist, zoom }, duration = 380) {
+  const from = {
+    target: controls.target.clone(),
+    dir: currentDir(),
+    dist: camera.position.distanceTo(controls.target),
+    zoom: camera.zoom,
+  };
+  const to = {
+    target: target ? target.clone() : from.target.clone(),
+    dir: (dir || from.dir).clone().normalize(),
+    dist: dist ?? from.dist,
+    zoom: zoom ?? from.zoom,
+  };
+  anim = { from, to, q: new THREE.Quaternion().setFromUnitVectors(from.dir, to.dir), start: performance.now(), duration };
+  stepAnim(anim.start);
+}
+
+function stepAnim(now) {
+  const { from, to, q, start, duration } = anim;
+  const k = duration > 0 ? Math.min(1, Math.max(0, (now - start) / duration)) : 1;
+  const e = k < 0.5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2;
+  const dir = k >= 1 ? to.dir.clone() : from.dir.clone().applyQuaternion(new THREE.Quaternion().slerpQuaternions(new THREE.Quaternion(), q, e));
+  const target = from.target.clone().lerp(to.target, e);
+  const dist = from.dist + (to.dist - from.dist) * e;
+  camera.position.copy(target).addScaledVector(dir, dist);
+  controls.target.copy(target);
+  if (camera.isOrthographicCamera) {
+    camera.zoom = Math.exp(Math.log(from.zoom) + (Math.log(to.zoom) - Math.log(from.zoom)) * e);
+    camera.updateProjectionMatrix();
+  }
+  controls.update();
+  invalidate();
+  if (k >= 1) anim = null;
+}
+
+function fitParams(dir) {
+  if (!model) return null;
+  const { center, radius } = model.sphere;
+  const R = Math.max(radius, 1e-3) * 1.08;
+  const aspect = perspCam.aspect || 1;
+  if (camera.isPerspectiveCamera) {
+    const vHalf = THREE.MathUtils.degToRad(perspCam.fov / 2);
+    const half = Math.min(vHalf, Math.atan(Math.tan(vHalf) * aspect));
+    return { target: center, dir, dist: R / Math.sin(half) };
+  }
+  return { target: center, dir, dist: R * 4, zoom: ORTHO_HALF / (R * Math.max(1, 1 / aspect)) };
+}
+
+function fitView(dir) {
+  const p = fitParams(dir || currentDir());
+  if (p) flyTo(p);
+}
+
+/** Turn the camera to look from direction d, keeping the zoom (like clicking the view cube). */
+function turnTo(d) { flyTo({ dir: safeDir(d) }); }
+
+function setView(name) { if (VIEWS[name]) turnTo(new THREE.Vector3(...VIEWS[name])); }
+
+function setProjection(ortho) {
+  if (ortho === camera.isOrthographicCamera) return;
+  anim = null;
+  const target = controls.target.clone();
+  const dir = currentDir();
+  const tanHalf = Math.tan(THREE.MathUtils.degToRad(perspCam.fov / 2));
+  if (ortho) {
+    const dist = perspCam.position.distanceTo(target);
+    orthoCam.zoom = ORTHO_HALF / (dist * tanHalf);
+    orthoCam.position.copy(target).addScaledVector(dir, dist);
+    camera = orthoCam;
+  } else {
+    const dist = ORTHO_HALF / orthoCam.zoom / tanHalf;
+    perspCam.position.copy(target).addScaledVector(dir, dist);
+    camera = perspCam;
+  }
+  camera.updateProjectionMatrix();
+  controls.object = camera;
+  controls.update();
+  updateProjButton();
+  invalidate();
+}
+
+function updateProjButton() {
+  $('proj-label').textContent = t(camera.isOrthographicCamera ? 'projOrtho' : 'projPersp');
+}
+
+/* ---------------- model ---------------- */
+
+function makeMaterial(part) {
+  const vc = !!part.geometry.attributes.color;
+  const key = vc ? 'vc' : part.color ? part.color.join(',') : 'default';
+  if (materialCache.has(key)) return materialCache.get(key);
+  const m = new THREE.MeshStandardMaterial({
+    color: 0xffffff, vertexColors: vc, metalness: 0.05, roughness: 0.55,
+    side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1,
+  });
+  if (!vc) {
+    if (part.color) m.color.setRGB(part.color[0], part.color[1], part.color[2], THREE.SRGBColorSpace);
+    else m.color.set(DEFAULT_COLOR);
+  }
+  materialCache.set(key, m);
+  return m;
+}
+
+function clearModel() {
+  measure.clear();
+  for (const o of [...modelGroup.children]) {
+    o.geometry.disposeBoundsTree?.();
+    o.geometry.dispose();
+    if (![...materialCache.values()].includes(o.material)) {
+      (Array.isArray(o.material) ? o.material : [o.material]).forEach((m) => { m.map?.dispose(); m.dispose(); });
+    }
+    modelGroup.remove(o);
+  }
+  for (const o of [...edgesGroup.children]) { o.geometry.dispose(); edgesGroup.remove(o); }
+  for (const m of materialCache.values()) m.dispose();
+  materialCache.clear();
+  model = null;
+}
+
+function setModel(parts, name) {
+  clearModel();
+  let triangles = 0;
+  for (const p of parts) {
+    const g = p.geometry;
+    const mesh = new THREE.Mesh(g, p.material || makeMaterial(p));
+    mesh.name = p.name || '';
+    triangles += (g.index ? g.index.count : g.attributes.position.count) / 3;
+
+    let edgeArr = p.edges;
+    if (!edgeArr) {
+      const eg = new THREE.EdgesGeometry(g, 25);
+      edgeArr = eg.attributes.position.array;
+      eg.dispose();
+    }
+    const lg = new THREE.BufferGeometry();
+    lg.setAttribute('position', new THREE.BufferAttribute(edgeArr, 3));
+    const lines = new THREE.LineSegments(lg, edgeMaterial);
+    lines.raycast = () => {};
+    mesh.userData.edges = edgeArr;
+
+    modelGroup.add(mesh);
+    edgesGroup.add(lines);
+  }
+  const box = new THREE.Box3().setFromObject(modelGroup);
+  if (box.isEmpty()) throw new Error(t('emptyModel'));
+  model = { name, box, sphere: box.getBoundingSphere(new THREE.Sphere()), triangles, parts: parts.length };
+  measure.setScale(model.sphere.radius);
+
+  anim = null;
+  const fp = fitParams(safeDir(new THREE.Vector3(...VIEWS.iso)));
+  flyTo(fp, 0);
+  $('drop').classList.add('hidden');
+  updateStatus();
+  invalidate();
+}
+
+function updateStatus() {
+  if (!model) { $('status-file').textContent = ''; $('status-info').textContent = ''; return; }
+  const s = model.box.getSize(new THREE.Vector3());
+  $('status-file').textContent = model.name;
+  $('status-info').textContent =
+    `${t('size')}: ${fmt(s.x)} × ${fmt(s.y)} × ${fmt(s.z)} mm · ${fmt(model.parts, 0)} ${t('parts')} · ${fmt(model.triangles, 0)} ${t('triangles')}`;
+}
+
+/* ---------------- loading files ---------------- */
+
+const showLoading = (txt) => { $('loading-text').textContent = txt; $('loading').classList.remove('hidden'); };
+const hideLoading = () => $('loading').classList.add('hidden');
+let toastTimer = null;
+function toast(msg) {
+  const el = $('toast');
+  el.textContent = msg;
+  el.classList.remove('hidden');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.add('hidden'), 6000);
+}
+
+async function loadBuffer(name, buffer) {
+  showLoading(t('processing', { name }));
+  await new Promise((r) => setTimeout(r, 30)); // let the spinner appear
+  try {
+    const parts = await loadModel(name, buffer);
+    if (!parts.length) throw new Error(t('emptyModel'));
+    setModel(parts, name);
+  } finally {
+    hideLoading();
+  }
+}
+
+async function openFile(file) {
+  if (!file) return;
+  if (!isSupported(file.name)) { toast(t('unsupported', { ext: extOf(file.name) || '?' })); return; }
+  try {
+    await loadBuffer(file.name, await file.arrayBuffer());
+  } catch (err) {
+    console.error(err);
+    toast(`${t('loadError', { name: file.name })}${err?.message ? ` – ${err.message}` : ''}`);
+  }
+}
+
+// for testing / automation from the console
+window.viewer = { loadBuffer, setView, fitView, setProjection, measure, get model() { return model; } };
+
+const fileInput = $('file-input');
+fileInput.addEventListener('change', () => { openFile(fileInput.files[0]); fileInput.value = ''; });
+const pickFile = () => fileInput.click();
+$('btn-open').addEventListener('click', pickFile);
+$('drop').addEventListener('click', pickFile);
+
+let dragDepth = 0;
+window.addEventListener('dragenter', (e) => { e.preventDefault(); dragDepth++; viewport.classList.add('dragging'); });
+window.addEventListener('dragleave', () => { dragDepth = Math.max(0, dragDepth - 1); if (!dragDepth) viewport.classList.remove('dragging'); });
+window.addEventListener('dragover', (e) => e.preventDefault());
+window.addEventListener('drop', (e) => {
+  e.preventDefault();
+  dragDepth = 0;
+  viewport.classList.remove('dragging');
+  openFile(e.dataTransfer?.files?.[0]);
+});
+
+// Opened via "Open with…" when installed as an app (PWA file handling)
+if ('launchQueue' in window) {
+  window.launchQueue.setConsumer(async (params) => {
+    if (params.files?.length) openFile(await params.files[0].getFile());
+  });
+}
+
+/* ---------------- toolbar ---------------- */
+
+const viewsMenu = $('views-menu');
+$('btn-views').addEventListener('click', (e) => {
+  e.stopPropagation();
+  const open = !viewsMenu.classList.contains('open');
+  if (open) {
+    const r = e.currentTarget.getBoundingClientRect();
+    viewsMenu.style.left = `${Math.max(4, Math.min(r.left, window.innerWidth - 200))}px`;
+    viewsMenu.style.top = `${r.bottom + 4}px`;
+  }
+  viewsMenu.classList.toggle('open', open);
+});
+viewsMenu.addEventListener('click', (e) => {
+  e.stopPropagation();
+  const b = e.target.closest('[data-view]');
+  if (b) { setView(b.dataset.view); viewsMenu.classList.remove('open'); }
+});
+document.addEventListener('click', () => viewsMenu.classList.remove('open'));
+
+$('btn-fit').addEventListener('click', () => fitView());
+$('btn-iso').addEventListener('click', () => setView('iso'));
+
+function toggleEdges(on = !edgesGroup.visible) {
+  edgesGroup.visible = on;
+  $('btn-edges').classList.toggle('active', on);
+  invalidate();
+}
+$('btn-edges').addEventListener('click', () => toggleEdges());
+$('btn-proj').addEventListener('click', () => setProjection(!camera.isOrthographicCamera));
+
+function setMeasure(on) {
+  if (on && !model) return;
+  measure.setActive(on);
+  $('btn-measure').classList.toggle('active', on);
+  renderer.domElement.style.cursor = on ? 'crosshair' : '';
+}
+$('btn-measure').addEventListener('click', () => setMeasure(!measure.active));
+$('btn-clear').addEventListener('click', () => measure.clear());
+
+const langSelect = $('lang-select');
+langSelect.value = getLang();
+langSelect.addEventListener('change', () => setLang(langSelect.value));
+
+function renderMeasureList(items) {
+  const panel = $('measure-panel');
+  const list = $('measure-list');
+  panel.classList.toggle('hidden', !items.length);
+  list.innerHTML = '';
+  for (const it of items) {
+    const a = it.a.point, b = it.b.point;
+    const li = document.createElement('li');
+    const num = document.createElement('span');
+    num.className = 'm-num';
+    num.textContent = `${it.id}.`;
+    const body = document.createElement('div');
+    body.className = 'm-body';
+    const main = document.createElement('span');
+    main.className = 'm-main';
+    main.textContent = `${fmt(a.distanceTo(b))} mm`;
+    const sub = document.createElement('span');
+    sub.className = 'm-sub';
+    sub.textContent = `ΔX ${fmt(Math.abs(b.x - a.x))} · ΔY ${fmt(Math.abs(b.y - a.y))} · ΔZ ${fmt(Math.abs(b.z - a.z))}`;
+    body.append(main, sub);
+    const centers = [it.a, it.b].filter((s) => s.type === 'center').map((s) => t('centerOf', { d: fmt(s.circle.radius * 2) }));
+    if (centers.length) {
+      const sub2 = document.createElement('span');
+      sub2.className = 'm-sub';
+      sub2.textContent = centers.join(' · ');
+      body.append(sub2);
+    }
+    const del = document.createElement('button');
+    del.className = 'm-del';
+    del.textContent = '×';
+    del.title = t('remove');
+    del.addEventListener('click', () => measure.remove(it.id));
+    li.append(num, body, del);
+    list.append(li);
+  }
+}
+
+/* ---------------- pointer input for measuring ---------------- */
+
+const canvas = renderer.domElement;
+let down = null;
+let hoverEv = null, hoverReq = 0;
+canvas.addEventListener('pointerdown', (e) => {
+  down = { x: e.clientX, y: e.clientY, t: performance.now(), button: e.button };
+  if (measure.active) measure.hover(null);
+});
+canvas.addEventListener('pointerup', (e) => {
+  if (!down) return;
+  const moved = Math.hypot(e.clientX - down.x, e.clientY - down.y);
+  const isClick = moved < 6 && down.button === 0 && performance.now() - down.t < 700;
+  down = null;
+  if (isClick && measure.active) {
+    measure.click(e.clientX, e.clientY, { noCenter: e.shiftKey, touch: e.pointerType !== 'mouse' });
+  }
+});
+canvas.addEventListener('pointermove', (e) => {
+  if (!measure.active || e.pointerType !== 'mouse' || e.buttons) return;
+  hoverEv = { x: e.clientX, y: e.clientY, shift: e.shiftKey };
+  if (!hoverReq) {
+    hoverReq = requestAnimationFrame(() => {
+      hoverReq = 0;
+      if (hoverEv) measure.hover(hoverEv.x, hoverEv.y, hoverEv.shift);
+    });
+  }
+});
+canvas.addEventListener('pointerleave', () => { hoverEv = null; if (measure.active) measure.hover(null); });
+canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+
+/* ---------------- keyboard ---------------- */
+
+window.addEventListener('keydown', (e) => {
+  if (e.target.closest?.('input, select, textarea')) return;
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'o') { e.preventDefault(); pickFile(); return; }
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
+  const viewKeys = { 1: 'front', 2: 'back', 3: 'left', 4: 'right', 5: 'top', 6: 'bottom', 0: 'iso' };
+  if (e.key in viewKeys) { setView(viewKeys[e.key]); return; }
+  switch (e.key.toLowerCase()) {
+    case 'f': fitView(); break;
+    case 'e': toggleEdges(); break;
+    case 'p': setProjection(!camera.isOrthographicCamera); break;
+    case 'm': setMeasure(!measure.active); break;
+    case 'escape':
+      viewsMenu.classList.remove('open');
+      if (measure.active) { if (measure.first) measure.cancel(); else setMeasure(false); }
+      break;
+    default: return;
+  }
+});
+
+/* ---------------- language ---------------- */
+
+function applyLanguage() {
+  applyDom();
+  langSelect.value = getLang();
+  updateProjButton();
+  viewCube.setLabels({
+    front: t('cubeFront'), back: t('cubeBack'), left: t('cubeLeft'),
+    right: t('cubeRight'), top: t('cubeTop'), bottom: t('cubeBottom'),
+  });
+  updateStatus();
+  measure.refreshLabels();
+  renderMeasureList(measure.items);
+  invalidate();
+}
+onLangChange(applyLanguage);
+applyLanguage();
+
+/* ---------------- installable app (PWA) ---------------- */
+
+if ('serviceWorker' in navigator && (location.protocol === 'https:' || ['localhost', '127.0.0.1'].includes(location.hostname))) {
+  navigator.serviceWorker.register('./sw.js').catch((err) => console.warn('Service worker registration failed', err));
+}
+
+let installPrompt = null;
+const installBtn = $('btn-install');
+window.addEventListener('beforeinstallprompt', (e) => {
+  e.preventDefault();
+  installPrompt = e;
+  installBtn.classList.remove('hidden');
+});
+installBtn.addEventListener('click', async () => {
+  if (!installPrompt) return;
+  installPrompt.prompt();
+  await installPrompt.userChoice;
+  installPrompt = null;
+  installBtn.classList.add('hidden');
+});
+window.addEventListener('appinstalled', () => installBtn.classList.add('hidden'));
+
+// A file shared to the app on Android ("Share" -> 3D Viewer) is parked by the service worker
+async function openSharedFile() {
+  const params = new URLSearchParams(location.search);
+  if (!params.has('shared')) return;
+  history.replaceState(null, '', location.pathname);
+  try {
+    const cache = await caches.open('share-inbox');
+    const key = new URL('shared-file', location.href).href;
+    const res = await cache.match(key);
+    if (!res) return;
+    await cache.delete(key);
+    const name = decodeURIComponent(res.headers.get('X-File-Name') || 'shared');
+    await openFile(new File([await res.blob()], name));
+  } catch (err) {
+    console.error(err);
+  }
+}
+openSharedFile();
+
+// Download OpenCascade and the file loaders in the background: the first STEP opens faster,
+// and once installed everything also works offline.
+setTimeout(() => {
+  try { prewarmCad(); } catch (err) { console.warn(err); }
+  for (const m of ['STLLoader', 'PLYLoader', 'OBJLoader', '3MFLoader', 'GLTFLoader', 'FBXLoader']) {
+    import(`three/addons/loaders/${m}.js`).catch(() => {});
+  }
+}, 1500);

@@ -698,6 +698,29 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || ['localho
   navigator.serviceWorker.register('./sw.js').catch((err) => console.warn('Service worker registration failed', err));
 }
 
+/* An installed app window can stay open for days and keeps running the code it started with.
+   Notice a new deployment (its timestamp changes) and reload: right away when no model is open,
+   otherwise after the user clicks the banner, so an open model is never thrown away. */
+let deployStamp = null;
+const updateBanner = $('update-banner');
+updateBanner.addEventListener('click', () => location.reload());
+async function checkForUpdate() {
+  if (!navigator.onLine) return;
+  try {
+    const r = await fetch('js/main.js', { method: 'HEAD', cache: 'no-store' });
+    const stamp = r.ok && (r.headers.get('last-modified') || r.headers.get('etag'));
+    if (!stamp) return;
+    if (deployStamp === null) { deployStamp = stamp; return; }
+    if (stamp === deployStamp) return;
+    if (!model && $('loading').classList.contains('hidden')) location.reload();
+    else updateBanner.classList.remove('hidden');
+  } catch { /* offline: try again later */ }
+}
+checkForUpdate();
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') checkForUpdate(); });
+window.addEventListener('focus', checkForUpdate);
+setInterval(checkForUpdate, 5 * 60 * 1000);
+
 let installPrompt = null;
 const installBtn = $('btn-install');
 window.addEventListener('beforeinstallprompt', (e) => {

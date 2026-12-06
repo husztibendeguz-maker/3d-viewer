@@ -150,6 +150,13 @@ kbd { font: 11px ui-monospace, Consolas, monospace; color: var(--muted); border:
   background: #b42318; color: #fff; padding: 10px 16px; border-radius: 8px; font-size: 14px; max-width: 90%;
 }
 
+.update-banner {
+  position: absolute; top: 12px; left: 50%; transform: translateX(-50%); z-index: 10;
+  background: var(--accent, #2563eb); color: #fff; border: 0; padding: 9px 16px; border-radius: 8px;
+  font: inherit; font-size: 14px; cursor: pointer; box-shadow: 0 4px 14px rgba(0,0,0,.18); max-width: 90%;
+}
+.update-banner.hidden { display: none; }
+
 /* ---------- status bar ---------- */
 .statusbar {
   display: flex; gap: 16px; align-items: center; padding: 4px 10px;

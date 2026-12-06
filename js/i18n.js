@@ -59,6 +59,7 @@ const dict = {
     samplesTip: 'Mintamodellek a megjelenítés kipróbálásához',
     install: 'Telepítés',
     installTip: 'Telepítés alkalmazásként erre az eszközre',
+    updateReady: 'Új verzió érhető el – kattints ide a frissítéshez',
   },
   en: {
     appTitle: '3D Viewer',
@@ -118,6 +119,7 @@ const dict = {
     samplesTip: 'Sample models to try the viewer',
     install: 'Install',
     installTip: 'Install as an app on this device',
+    updateReady: 'A new version is available – click here to update',
   },
 };
 

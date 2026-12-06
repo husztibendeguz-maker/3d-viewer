@@ -103,16 +103,36 @@ async function loadCad(format, buffer, onProgress) {
     }
   }
   return res.meshes.map((m) => {
-    const g = new THREE.BufferGeometry();
+    let g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.BufferAttribute(m.position, 3));
-    if (m.normal && m.normal.length === m.position.length) g.setAttribute('normal', new THREE.BufferAttribute(m.normal, 3));
+    const goodNormals = m.normal && m.normal.length === m.position.length && normalsMatchWinding(m.position, m.normal, m.index);
+    if (goodNormals) g.setAttribute('normal', new THREE.BufferAttribute(m.normal, 3));
     if (m.colors) g.setAttribute('color', new THREE.BufferAttribute(m.colors, 3));
     g.setIndex(new THREE.BufferAttribute(m.index, 1));
-    if (!g.attributes.normal) g.computeVertexNormals();
+    // Missing or broken normals (e.g. Onshape's tessellated STEP export): rebuild them from the
+    // triangles, keeping sharp edges sharp, otherwise the part is lit from the wrong side and looks flat.
+    if (!goodNormals) g = toCreasedNormals(g, THREE.MathUtils.degToRad(30));
     g.computeBoundingBox();
     g.computeBoundingSphere();
-    return { geometry: g, color: m.color, edges: m.edges, name: m.name };
+    return { geometry: g, color: m.color, edges: m.edges && m.edges.length ? m.edges : null, name: m.name };
   });
+}
+
+/** True if the stored vertex normals point the same way as the triangles' winding (on ≥ 90% of them). */
+function normalsMatchWinding(pos, nrm, idx) {
+  let agree = 0, total = 0;
+  const step = Math.max(1, Math.floor(idx.length / 3 / 5000)) * 3; // a sample is enough for big parts
+  for (let t = 0; t + 2 < idx.length; t += step) {
+    const a = idx[t] * 3, b = idx[t + 1] * 3, c = idx[t + 2] * 3;
+    const ux = pos[b] - pos[a], uy = pos[b + 1] - pos[a + 1], uz = pos[b + 2] - pos[a + 2];
+    const vx = pos[c] - pos[a], vy = pos[c + 1] - pos[a + 1], vz = pos[c + 2] - pos[a + 2];
+    const fx = uy * vz - uz * vy, fy = uz * vx - ux * vz, fz = ux * vy - uy * vx;
+    const d = fx * (nrm[a] + nrm[b] + nrm[c]) + fy * (nrm[a + 1] + nrm[b + 1] + nrm[c + 1]) + fz * (nrm[a + 2] + nrm[b + 2] + nrm[c + 2]);
+    if (d === 0) continue; // degenerate triangle
+    total++;
+    if (d > 0) agree++;
+  }
+  return total === 0 || agree / total >= 0.9;
 }
 
 /* ---------------- Mesh formats ---------------- */

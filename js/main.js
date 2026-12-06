@@ -319,9 +319,31 @@ function makeMaterial(part) {
   if (!vc) {
     if (part.color) m.color.setRGB(part.color[0], part.color[1], part.color[2], THREE.SRGBColorSpace);
     else m.color.set(DEFAULT_COLOR);
+    liftColor(m.color);
   }
   materialCache.set(key, m);
   return m;
+}
+
+// Very dark (or near-white) part colours hide the shading, so holes and pockets become invisible.
+// Keep every colour inside a lightness band where light and shadow are clearly visible.
+const MIN_LIGHTNESS = 0.42, MAX_LIGHTNESS = 0.82;
+const _hsl = {};
+function liftColor(c) {
+  c.getHSL(_hsl, THREE.SRGBColorSpace);
+  const l = Math.min(Math.max(_hsl.l, MIN_LIGHTNESS), MAX_LIGHTNESS);
+  if (l !== _hsl.l) c.setHSL(_hsl.h, _hsl.s, l, THREE.SRGBColorSpace);
+  return c;
+}
+
+function liftVertexColors(attr) {
+  const c = new THREE.Color();
+  for (let i = 0; i < attr.count; i++) {
+    c.setRGB(attr.getX(i), attr.getY(i), attr.getZ(i)); // stored as linear
+    liftColor(c);
+    attr.setXYZ(i, c.r, c.g, c.b);
+  }
+  attr.needsUpdate = true;
 }
 
 function clearModel() {
@@ -345,6 +367,7 @@ function setModel(parts, name) {
   let triangles = 0;
   for (const p of parts) {
     const g = p.geometry;
+    if (!p.material && g.attributes.color) liftVertexColors(g.attributes.color);
     const mesh = new THREE.Mesh(g, p.material || makeMaterial(p));
     mesh.name = p.name || '';
     triangles += (g.index ? g.index.count : g.attributes.position.count) / 3;
@@ -445,6 +468,7 @@ window.viewer = {
   get model() { return model; },
   get camera() { return camera; },
   get target() { return controls.target; },
+  get meshes() { return modelGroup.children; },
 };
 
 const fileInput = $('file-input');

@@ -8,3 +8,4 @@ obsidian-vault/.obsidian/cache
 # Desktop app build
 node_modules/
 dist/
+vendor/

@@ -82,7 +82,7 @@ function startApp() {
     if (rel === '/' || rel === '') rel = '/index.html';
     let file;
     const npm = rel.match(/^\/npm\/([^@/]+)@[^/]+\/(.+)$/);
-    if (npm) file = path.join(ROOT, 'node_modules', npm[1], npm[2]);
+    if (npm) file = path.join(ROOT, 'vendor', 'npm', npm[1], npm[2]); // copied there at build time (desktop/vendor.js)
     else file = path.join(ROOT, rel);
     if (!path.resolve(file).startsWith(ROOT + path.sep)) return new Response('Forbidden', { status: 403 });
     try {

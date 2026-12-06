@@ -35,7 +35,6 @@
       "desktop/**",
       "package.json",
       "!**/node_modules/three/src/**",
-      "!**/node_modules/three/examples/!(jsm)/**",
       "!**/node_modules/replicad-opencascadejs/dist/replicad_with_exceptions*",
       "!**/node_modules/*/{README.md,CHANGELOG.md,*.d.ts,*.map}"
     ],

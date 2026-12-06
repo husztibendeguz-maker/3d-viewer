@@ -1,9 +1,10 @@
 // "Open these file types with Simple 3D Viewer" dialog (Windows).
-// Step 1: pick formats (one tick per format + "all"). Step 2: Windows never lets an app make itself the
-// default, so guide the user through Windows Settings, with a copy button for every extension.
-// The installed app is already registered for all formats (manifest file_handlers), so it appears there.
+// Desktop app: tick the formats, Apply -> Windows asks for permission (UAC) -> done. The ticks show the
+//   current state, so unticking a format and applying gives it back to its previous app.
+// Web version: Windows only lets an installed program do this, so offer the desktop app (and, for the
+//   browser-installed version, a manual Windows Settings guide).
 
-import { t, getLang, onLangChange } from './i18n.js';
+import { t, onLangChange } from './i18n.js';
 
 export const FORMATS = [
   { id: 'step', label: 'STEP', exts: ['.step', '.stp'], color: '#2f6fde' },
@@ -17,6 +18,11 @@ export const FORMATS = [
   { id: 'fbx', label: 'FBX', exts: ['.fbx'], color: '#495057' },
 ];
 
+/** The Windows installer of the newest release. */
+export const DESKTOP_URL = 'https://github.com/husztibendeguz-maker/3d-viewer/releases/latest/download/Simple-3D-Viewer-Setup.exe';
+
+const desktop = window.desktop || null;
+
 const KEY_ASKED = 'viewer.assocAsked';
 const KEY_SELECTED = 'viewer.assocSelected';
 const KEY_DONE = 'viewer.assocDone';
@@ -25,7 +31,7 @@ const load = (k, def) => { try { return JSON.parse(localStorage.getItem(k)) ?? d
 const save = (k, v) => localStorage.setItem(k, JSON.stringify(v));
 
 export const isWindows = () => (navigator.userAgentData?.platform || navigator.platform || navigator.userAgent).toLowerCase().includes('win');
-const isInstalledApp = () => matchMedia('(display-mode: standalone), (display-mode: window-controls-overlay)').matches;
+export const isInstalledApp = () => matchMedia('(display-mode: standalone), (display-mode: window-controls-overlay)').matches;
 
 /** A small file icon: page with a folded corner and a coloured band carrying the format name. */
 export function fileIcon(label, color) {
@@ -40,10 +46,21 @@ export function fileIcon(label, color) {
   </svg>`;
 }
 
+// Windows' "administrator permission" shield, shown on buttons that bring up the UAC window
+export const SHIELD = '<svg class="shield" viewBox="0 0 16 18" aria-hidden="true"><path d="M8 1 14.5 3.5v5c0 4-2.8 6.9-6.5 8.5C4.3 15.4 1.5 12.5 1.5 8.5v-5z" fill="#ffd43b" stroke="#a07800" stroke-width="1"/><path d="M8 1v16C4.3 15.4 1.5 12.5 1.5 8.5v-5z" fill="#3b82f6"/></svg>';
+
 let dialog = null;
 let step = 1;
+let desktopState = null;   // { '.step': true, ... } as Windows has it now (desktop app)
+let browserApps = [];      // the earlier browser-installed version, if still there
+let status = null;         // { kind: 'ok' | 'warn' | 'busy', text }
 
-function selected() { return new Set(load(KEY_SELECTED, FORMATS.map((f) => f.id))); }
+function selected() {
+  if (desktopState && Object.values(desktopState).some(Boolean)) {
+    return new Set(FORMATS.filter((f) => f.exts.some((e) => desktopState[e])).map((f) => f.id));
+  }
+  return new Set(load(KEY_SELECTED, FORMATS.map((f) => f.id)));
+}
 
 function build() {
   dialog = document.createElement('div');
@@ -57,14 +74,24 @@ function build() {
 
 function render() {
   const card = dialog.querySelector('.modal-card');
+  if (desktop && !desktopState) {
+    card.innerHTML = `<h2>${t('assocTitle')}</h2><p class="muted">${t('assocLoading')}</p>`;
+    return;
+  }
   if (step === 1) renderPick(card); else renderGuide(card);
 }
 
 function renderPick(card) {
   const sel = selected();
+  const busy = status?.kind === 'busy';
   card.innerHTML = `
     <h2>${t('assocTitle')}</h2>
     <p class="muted">${t('assocIntro')}</p>
+    ${desktop && browserApps.length ? `
+      <div class="assoc-note">
+        <span>${t('browserAppFound')}</span>
+        <button type="button" class="btn small" data-act="remove-browser">${t('browserAppRemove')}</button>
+      </div>` : ''}
     <label class="assoc-all"><input type="checkbox" id="assoc-all"> <span>${t('assocAll')}</span></label>
     <div class="assoc-list">
       ${FORMATS.map((f) => `
@@ -74,154 +101,59 @@ function renderPick(card) {
           <input type="checkbox" data-id="${f.id}" ${sel.has(f.id) ? 'checked' : ''}>
         </label>`).join('')}
     </div>
+    ${desktop ? `<p class="muted small">${t('assocAdminNote')}</p>` : ''}
+    ${status ? `<p class="assoc-status ${status.kind}">${status.text}</p>` : ''}
     <div class="modal-actions">
-      <button type="button" class="btn" data-act="later">${t('assocLater')}</button>
-      <button type="button" class="btn btn-primary" data-act="next">${t('assocNext')}</button>
+      <button type="button" class="btn" data-act="later">${status?.kind === 'ok' ? t('assocClose') : t('assocLater')}</button>
+      ${desktop
+        ? `<button type="button" class="btn btn-primary" data-act="apply" ${busy ? 'disabled' : ''}>${SHIELD}${t('assocApply')}</button>`
+        : `<button type="button" class="btn btn-primary" data-act="next">${t('assocNext')}</button>`}
     </div>`;
   const boxes = [...card.querySelectorAll('input[data-id]')];
   const all = card.querySelector('#assoc-all');
-  const next = card.querySelector('[data-act="next"]');
+  const primary = card.querySelector('[data-act="apply"], [data-act="next"]');
   const sync = () => {
     const n = boxes.filter((b) => b.checked).length;
     all.checked = n === boxes.length;
     all.indeterminate = n > 0 && n < boxes.length;
-    next.disabled = n === 0;
+    // the web version needs at least one format; the desktop app may also release them all
+    if (!desktop) primary.disabled = n === 0;
     save(KEY_SELECTED, boxes.filter((b) => b.checked).map((b) => b.dataset.id));
   };
   boxes.forEach((b) => b.addEventListener('change', sync));
   all.addEventListener('change', () => { boxes.forEach((b) => { b.checked = all.checked; }); sync(); });
   sync();
   card.querySelector('[data-act="later"]').addEventListener('click', close);
-  next.addEventListener('click', () => { step = 2; render(); });
-}
-
-/**
- * Windows helper script (a .cmd that runs PowerShell), the same thing an installer such as Bambu Studio's does:
- * finds the ProgId Chrome / Edge registered for the installed app, makes it the default for the chosen
- * extensions (HKCU\Software\Classes\.ext), clears the previous per-user choice and tells Explorer.
- * Only the current user's settings are touched; no administrator rights are needed.
- */
-export function buildAssocScript(exts, lang = 'hu') {
-  const hu = lang === 'hu';
-  // ASCII only: the console window may not use UTF-8
-  const msg = {
-    title: hu ? 'Simple 3D Viewer - fajltarsitas beallitasa' : 'Simple 3D Viewer - file association setup',
-    searching: hu ? 'A telepitett alkalmazas keresese...' : 'Looking for the installed app...',
-    found: hu ? 'Megtalalva:' : 'Found:',
-    shortcut: hu ? 'Parancsikon alapjan regisztralva:' : 'Registered from the app shortcut:',
-    notFound: hu ? 'Nem talalhato a telepitett Simple 3D Viewer. Telepitsd Chrome-ban vagy Edge-ben (menu -> Alkalmazas telepitese, NEM parancsikon letrehozasa), inditsd el egyszer, majd futtasd ujra ezt a fajlt.'
-      : 'The installed Simple 3D Viewer was not found. Install it in Chrome or Edge (menu -> Install app, NOT create shortcut), start it once, then run this file again.',
-    seen: hu ? 'Talalt hasonlo parancsikonok:' : 'Similar shortcuts found:',
-    notCleared: hu ? 'a korabbi alapertelmezett nem torolheto' : 'the previous default could not be cleared',
-    done: hu ? 'Kesz! Ezek a fajlok mostantol dupla kattintasra a Simple 3D Viewerben nyilnak meg.' : 'Done! These files now open in Simple 3D Viewer on double-click.',
-  };
-  const q = (x) => `'${String(x).replace(/'/g, "''")}'`;
-  const ps = String.raw`
-$exts = @(__EXTS__)
-$appPattern = 'Simple 3D Viewer|3D N.zeget'
-$dry = $env:S3V_DRYRUN -eq '1'
-Write-Host __TITLE__ -ForegroundColor Cyan
-Write-Host __SEARCHING__
-$cu = [Microsoft.Win32.Registry]::CurrentUser
-
-# 1) the handler the browser (Chrome, Edge, ...) registered when the app was installed
-$found = @()
-if ($env:S3V_FORCE_SHORTCUT -ne '1') {
-  $classes = $cu.OpenSubKey('Software\Classes')
-  foreach ($n in $classes.GetSubKeyNames()) {
-    if ($n.StartsWith('.')) { continue }
-    $k = $classes.OpenSubKey($n + '\Application')
-    if ($k) { $an = [string]$k.GetValue('ApplicationName'); $k.Close(); if ($an -match $appPattern) { $found += $n } }
+  if (!desktop) {
+    primary.addEventListener('click', () => { step = 2; render(); });
+    return;
   }
+  primary.addEventListener('click', () => apply(boxes.filter((b) => b.checked).map((b) => b.dataset.id)));
+  card.querySelector('[data-act="remove-browser"]')?.addEventListener('click', async () => {
+    browserApps = [];
+    status = { kind: 'busy', text: t('browserAppRemoving') };
+    render();
+    await desktop.removeBrowserApps();
+    status = { kind: 'ok', text: t('browserAppRemoving') };
+    if (!dialog.classList.contains('hidden')) render();
+  });
 }
 
-# 2) otherwise: the app's shortcut (Start menu / desktop) -> register our own handler from it
-if (-not $found) {
-  $sh = New-Object -ComObject WScript.Shell
-  $dirs = @('Programs', 'CommonPrograms', 'Desktop', 'CommonDesktopDirectory') | ForEach-Object { [Environment]::GetFolderPath($_) }
-  $lnk = $null; $seen = @()
-  foreach ($d in $dirs) {
-    if (-not $d -or -not (Test-Path $d)) { continue }
-    foreach ($f in Get-ChildItem -Path $d -Filter *.lnk -Recurse -ErrorAction SilentlyContinue) {
-      if ($f.BaseName -match 'Viewer|zeget') { $seen += $f.FullName }
-      if ($f.BaseName -notmatch $appPattern) { continue }
-      $s = $sh.CreateShortcut($f.FullName)
-      if ($s.Arguments -match '--app-id=') { $lnk = $s; break }
-    }
-    if ($lnk) { break }
+async function apply(ids) {
+  const exts = FORMATS.filter((f) => ids.includes(f.id)).flatMap((f) => f.exts);
+  status = { kind: 'busy', text: t('assocApplying') };
+  render();
+  let res;
+  try { res = await desktop.setAssoc(exts); } catch (err) { res = { ok: false, error: err?.message || String(err) }; }
+  if (res.ok) {
+    desktopState = res.state || desktopState;
+    status = { kind: 'ok', text: t('assocApplied') };
+  } else if (res.cancelled) {
+    status = { kind: 'warn', text: t('assocCancelled') };
+  } else {
+    status = { kind: 'warn', text: t('assocFailed', { msg: res.error || '?' }) };
   }
-  if ($lnk) {
-    $handler = 'Simple3DViewer.Model'
-    $base = 'Software\Classes\' + $handler
-    if (-not $dry) {
-      $k = $cu.CreateSubKey($base); $k.SetValue('', 'Simple 3D Viewer'); $k.Close()
-      $k = $cu.CreateSubKey($base + '\Application'); $k.SetValue('ApplicationName', 'Simple 3D Viewer'); $k.Close()
-      if ($lnk.IconLocation) { $k = $cu.CreateSubKey($base + '\DefaultIcon'); $k.SetValue('', $lnk.IconLocation); $k.Close() }
-      $k = $cu.CreateSubKey($base + '\shell\open\command'); $k.SetValue('', '"' + $lnk.TargetPath + '" ' + $lnk.Arguments + ' --single-argument %1'); $k.Close()
-    }
-    Write-Host (__SHORTCUT__ + ' ' + $lnk.FullName)
-    if ($dry) { Write-Host ('  [dry run] "' + $lnk.TargetPath + '" ' + $lnk.Arguments + ' --single-argument %1') }
-    $found = @($handler)
-  }
-}
-
-if (-not $found) {
-  Write-Host __NOTFOUND__ -ForegroundColor Yellow
-  if ($seen) { Write-Host __SEEN__; $seen | ForEach-Object { Write-Host ('  ' + $_) } }
-  return
-}
-Write-Host (__FOUND__ + ' ' + ($found -join ', '))
-
-foreach ($e in $exts) {
-  # prefer the registration the browser itself listed for this extension
-  $progId = $found[0]
-  $lk = $cu.OpenSubKey('Software\Classes\' + $e + '\OpenWithProgids')
-  if ($lk) { foreach ($v in $lk.GetValueNames()) { if ($found -contains $v) { $progId = $v } }; $lk.Close() }
-  if ($dry) { Write-Host "  [dry run] $e -> $progId"; continue }
-  $ck = $cu.CreateSubKey('Software\Classes\' + $e)
-  $ck.SetValue('', $progId)
-  $ow = $ck.CreateSubKey('OpenWithProgids'); $ow.SetValue($progId, [byte[]]@(), 'None'); $ow.Close(); $ck.Close()
-  foreach ($uc in 'UserChoice', 'UserChoiceLatest') {
-    $path = 'Software\Microsoft\Windows\CurrentVersion\Explorer\FileExts\' + $e + '\' + $uc
-    try { $cu.DeleteSubKeyTree($path, $false) } catch { Write-Host ('  ' + $e + ': ' + __NOTCLEARED__) -ForegroundColor Yellow }
-  }
-  Write-Host "  OK  $e" -ForegroundColor Green
-}
-Add-Type -Namespace S3V -Name Shell -MemberDefinition '[DllImport("shell32.dll")] public static extern void SHChangeNotify(int e, uint f, System.IntPtr a, System.IntPtr b);'
-[S3V.Shell]::SHChangeNotify(0x08000000, 0, [System.IntPtr]::Zero, [System.IntPtr]::Zero)
-if (-not $dry) { Write-Host __DONE__ -ForegroundColor Green }
-`;
-  const body = ps
-    .replace('__EXTS__', exts.map(q).join(', '))
-    .replace('__TITLE__', q(msg.title))
-    .replace('__SEARCHING__', q(msg.searching))
-    .replace('__SHORTCUT__', q(msg.shortcut))
-    .replace('__NOTFOUND__', q(msg.notFound))
-    .replace('__SEEN__', q(msg.seen))
-    .replace('__FOUND__', q(msg.found))
-    .replace('__NOTCLEARED__', q(msg.notCleared))
-    .replace('__DONE__', q(msg.done));
-  const header = [
-    '<# : batch part (Windows runs this as a .cmd file, PowerShell runs the rest)',
-    '@echo off',
-    'powershell -NoProfile -ExecutionPolicy Bypass -Command "iex ((Get-Content -LiteralPath \'%~f0\' -Encoding UTF8) -join [Environment]::NewLine)"',
-    'echo.',
-    'pause',
-    'exit /b',
-    ': end of batch part #>',
-  ].join('\n');
-  return (header + body).replace(/\r?\n/g, '\r\n');
-}
-
-function downloadScript(exts) {
-  const blob = new Blob([buildAssocScript(exts, getLang())], { type: 'application/octet-stream' });
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(blob);
-  a.download = 'Simple-3D-Viewer-fajltarsitas.cmd';
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-  setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+  if (!dialog.classList.contains('hidden')) render();
 }
 
 function renderGuide(card) {
@@ -232,15 +164,15 @@ function renderGuide(card) {
     <h2>${t('assocStep2Title')}</h2>
     <div class="assoc-chips">${FORMATS.filter((f) => sel.has(f.id)).map((f) => `<span class="chip">${fileIcon(f.label, f.color)}${f.label}</span>`).join('')}</div>
     <div class="assoc-auto">
-      <p>${t('assocAutoIntro')}</p>
-      <button type="button" class="btn btn-primary" data-act="download">${t('assocAutoBtn')}</button>
+      <p>${t('assocDesktopIntro')}</p>
+      <a class="btn btn-primary" href="${DESKTOP_URL}">${t('assocDesktopBtn')}</a>
       <ol class="assoc-how">
-        <li>${t('assocAuto1')}</li>
-        <li>${t('assocAuto2')}</li>
-        <li>${t('assocAuto3')}</li>
+        <li>${t('assocDesk1')}</li>
+        <li>${t('assocDesk2')}</li>
+        <li>${t('assocDesk3')}</li>
       </ol>
-      <p class="muted small">${t('assocAutoNote')}</p>
     </div>
+    ${isInstalledApp() ? `
     <details class="assoc-manual">
       <summary>${t('assocManual')}</summary>
       <p class="muted">${t('assocWhy')}</p>
@@ -260,12 +192,11 @@ function renderGuide(card) {
           </div>`).join('')}
       </div>
       <p class="muted small">${t('assocAlt')}</p>
-    </details>
+    </details>` : ''}
     <div class="modal-actions">
       <button type="button" class="btn" data-act="back">${t('assocBack')}</button>
       <button type="button" class="btn btn-primary" data-act="close">${t('assocClose')}</button>
     </div>`;
-  card.querySelector('[data-act="download"]').addEventListener('click', () => downloadScript(exts.map((x) => x.e)));
   card.querySelectorAll('.assoc-row').forEach((row) => {
     const ext = row.dataset.ext;
     const copyBtn = row.querySelector('[data-act="copy"]');
@@ -285,18 +216,26 @@ function renderGuide(card) {
   card.querySelector('[data-act="close"]').addEventListener('click', close);
 }
 
-export function openAssocDialog() {
+export async function openAssocDialog() {
   if (!dialog) build();
   step = 1;
+  status = null;
+  if (desktop) desktopState = null;
   render();
   dialog.classList.remove('hidden');
   localStorage.setItem(KEY_ASKED, '1');
+  if (desktop) {
+    const [state, apps] = await Promise.all([desktop.getAssoc().catch(() => ({})), desktop.findBrowserApps().catch(() => [])]);
+    desktopState = state || {};
+    browserApps = apps || [];
+    if (!dialog.classList.contains('hidden')) render();
+  }
 }
 
 function close() { dialog?.classList.add('hidden'); }
 
-/** Ask once, on the first start of the installed app on Windows. */
+/** Ask once: on the first start of the desktop app, or of the browser-installed app on Windows. */
 export function maybeAskOnFirstRun() {
-  if (!isWindows() || !isInstalledApp() || localStorage.getItem(KEY_ASKED)) return;
-  setTimeout(openAssocDialog, 600);
+  if (localStorage.getItem(KEY_ASKED)) return;
+  if (desktop || (isWindows() && isInstalledApp())) setTimeout(openAssocDialog, 600);
 }

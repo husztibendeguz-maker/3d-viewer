@@ -4,3 +4,7 @@ _test/
 # Obsidian: personal workspace state
 obsidian-vault/.obsidian/workspace*.json
 obsidian-vault/.obsidian/cache
+
+# Desktop app build
+node_modules/
+dist/

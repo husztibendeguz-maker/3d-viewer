@@ -217,6 +217,25 @@ kbd { font: 11px ui-monospace, Consolas, monospace; color: var(--muted); border:
 .assoc-auto .assoc-how { margin-top: 10px; }
 .assoc-auto .muted.small { margin: 0; }
 .assoc-manual { margin-bottom: 12px; }
+.assoc-note { display: flex; align-items: center; gap: 10px; background: #fff8e6; border: 1px solid #f3dfa6; border-radius: 10px; padding: 9px 12px; margin-bottom: 10px; font-size: 13.5px; line-height: 1.4; }
+.assoc-note .btn.small { height: 30px; padding: 0 12px; font-size: 13px; margin-left: auto; background: #fff; border-color: #e3cf8f; }
+.assoc-status { font-size: 13.5px; line-height: 1.45; border-radius: 8px; padding: 8px 12px; margin: 0 0 12px; }
+.assoc-status.ok { background: #ebf7ee; color: #1e6b31; }
+.assoc-status.warn { background: #fdf0ef; color: #a2261b; }
+.assoc-status.busy { background: #eef3fc; color: #24508f; }
+.assoc-status.hidden { display: none; }
+.btn .shield, .update-banner .shield { width: 14px; height: 16px; flex: none; }
+.update-banner .shield { vertical-align: -3px; margin-right: 6px; }
+.btn-danger { background: #c92a2a; color: #fff; }
+.btn-danger:hover { background: #a61e1e; }
+a.btn { text-decoration: none; }
+.menu-sep { height: 1px; background: var(--line); margin: 4px 6px; }
+.menu button.danger { color: #c92a2a; }
+.menu button.hidden { display: none; }
+.menu-note { font-size: 12px; color: var(--muted); padding: 6px 10px 4px; }
+.menu-note:empty { display: none; }
+.toast.info { background: #26323f; }
+.update-banner:disabled { cursor: default; opacity: .95; }
 .assoc-manual summary { cursor: pointer; color: var(--accent); font-size: 13.5px; margin-bottom: 8px; }
 
 /* ---------- status bar ---------- */
@@ -234,3 +253,4 @@ kbd { font: 11px ui-monospace, Consolas, monospace; color: var(--muted); border:
   .hint { max-width: calc(100% - 130px); left: 10px; transform: none; }
   .panel { min-width: 0; }
 }
+#app-menu button { white-space: nowrap; }

@@ -5,7 +5,8 @@ import { t, getLang, setLang, onLangChange, applyDom, fmt } from './i18n.js';
 import { loadModel, isSupported, extOf, prewarmCad } from './loaders.js';
 import { ViewCube } from './viewcube.js';
 import { Measure } from './measure.js';
-import { openAssocDialog, maybeAskOnFirstRun, isWindows } from './assoc.js';
+import { openAssocDialog, maybeAskOnFirstRun, isWindows, isInstalledApp, DESKTOP_URL } from './assoc.js';
+import { initDesktop } from './desktop.js';
 
 THREE.Object3D.DEFAULT_UP.set(0, 0, 1); // Z-up, like Onshape and most CAD tools
 
@@ -428,9 +429,10 @@ function updateStatus() {
 const showLoading = (txt) => { $('loading-text').textContent = txt; $('loading').classList.remove('hidden'); };
 const hideLoading = () => $('loading').classList.add('hidden');
 let toastTimer = null;
-function toast(msg) {
+function toast(msg, kind = 'error') {
   const el = $('toast');
   el.textContent = msg;
+  el.classList.toggle('info', kind === 'info');
   el.classList.remove('hidden');
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => el.classList.add('hidden'), 6000);
@@ -724,11 +726,12 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || ['localho
 /* An installed app window can stay open for days and keeps running the code it started with.
    Notice a new deployment (its timestamp changes) and reload: right away when no model is open,
    otherwise after the user clicks the banner, so an open model is never thrown away. */
+const isDesktop = !!window.desktop; // the Windows desktop app (Electron) updates itself, see desktop.js
 let deployStamp = null;
 const updateBanner = $('update-banner');
-updateBanner.addEventListener('click', () => location.reload());
+if (!isDesktop) updateBanner.addEventListener('click', () => location.reload());
 async function checkForUpdate() {
-  if (!navigator.onLine) return;
+  if (isDesktop || !navigator.onLine) return;
   try {
     const r = await fetch('js/main.js', { method: 'HEAD', cache: 'no-store' });
     const stamp = r.ok && (r.headers.get('last-modified') || r.headers.get('etag'));
@@ -746,14 +749,21 @@ setInterval(checkForUpdate, 5 * 60 * 1000);
 
 let installPrompt = null;
 const assocBtn = $('btn-assoc');
-if (isWindows()) assocBtn.classList.remove('hidden');
 assocBtn.addEventListener('click', openAssocDialog);
+// On Windows the browser offers the desktop app (installer with file associations and updates);
+// the browser-installed version still gets the association dialog, which points there too.
+const desktopBtn = $('btn-desktop');
+desktopBtn.href = DESKTOP_URL;
+const offerDesktop = isWindows() && !isDesktop;
+if (offerDesktop) desktopBtn.classList.remove('hidden');
+if (offerDesktop && isInstalledApp()) assocBtn.classList.remove('hidden');
+if (isDesktop) initDesktop({ openFile, toast, toggleMenu, closeMenus });
 
 const installBtn = $('btn-install');
 window.addEventListener('beforeinstallprompt', (e) => {
   e.preventDefault();
   installPrompt = e;
-  installBtn.classList.remove('hidden');
+  if (!offerDesktop) installBtn.classList.remove('hidden');
 });
 installBtn.addEventListener('click', async () => {
   if (!installPrompt) return;

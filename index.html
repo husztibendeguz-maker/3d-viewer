@@ -90,9 +90,18 @@
       <span class="lbl" data-i18n="install"></span>
     </button>
 
+    <a id="btn-desktop" class="btn hidden" href="#" data-i18n-title="desktopAppTip">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="12" rx="1.5"/><path d="M8 20h8M12 16v4"/><path d="M12 7v5M9.5 9.5 12 12l2.5-2.5"/></svg>
+      <span class="lbl" data-i18n="desktopApp"></span>
+    </a>
+
     <button id="btn-lang" class="btn lang-btn" type="button" aria-haspopup="menu" aria-label="Language / Nyelv" title="Language / Nyelv">
       <span id="lang-flag" class="flag"></span>
       <svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 10l5 5 5-5"/></svg>
+    </button>
+
+    <button id="btn-app" class="btn icon hidden" type="button" aria-haspopup="menu" data-i18n-title="appMenu">
+      <svg viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="5.5" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="12" cy="18.5" r="1.8"/></svg>
     </button>
   </header>
 
@@ -140,6 +149,15 @@
 <div id="lang-menu" class="menu menu-flags" role="menu">
   <button data-lang="hu" title="Magyar" aria-label="Magyar"><span class="flag"><svg viewBox="0 0 6 3"><path fill="#CD2A3E" d="M0 0h6v1H0z"/><path fill="#fff" d="M0 1h6v1H0z"/><path fill="#436F4D" d="M0 2h6v1H0z"/></svg></span></button>
   <button data-lang="en" title="English" aria-label="English"><span class="flag"><svg viewBox="0 0 60 30"><path fill="#012169" d="M0 0h60v30H0z"/><path stroke="#fff" stroke-width="6" d="M0 0l60 30m0-30L0 30"/><path stroke="#C8102E" stroke-width="2.4" d="M0 0l60 30m0-30L0 30"/><path stroke="#fff" stroke-width="10" d="M30 0v30M0 15h60"/><path stroke="#C8102E" stroke-width="6" d="M30 0v30M0 15h60"/></svg></span></button>
+</div>
+
+<div id="app-menu" class="menu" role="menu">
+  <button data-act="assoc"><span data-i18n="menuAssoc"></span></button>
+  <button data-act="update"><span data-i18n="menuUpdate"></span></button>
+  <button data-act="remove-browser" class="hidden"><span data-i18n="menuRemoveBrowser"></span></button>
+  <div class="menu-sep"></div>
+  <button data-act="uninstall" class="danger"><span data-i18n="menuUninstall"></span></button>
+  <div id="app-version" class="menu-note"></div>
 </div>
 
 <script type="module" src="js/main.js"></script>

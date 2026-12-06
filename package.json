@@ -1,0 +1,66 @@
+{
+  "name": "simple-3d-viewer",
+  "productName": "Simple 3D Viewer",
+  "version": "1.0.0",
+  "description": "View and measure STEP, STL and other 3D files",
+  "author": "husztibendeguz-maker",
+  "private": true,
+  "main": "desktop/main.js",
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder --win --publish never"
+  },
+  "dependencies": {
+    "electron-updater": "6.8.11",
+    "occt-import-js": "0.0.23",
+    "replicad-opencascadejs": "1.2.1",
+    "three": "0.187.0",
+    "three-mesh-bvh": "0.10.0"
+  },
+  "devDependencies": {
+    "electron": "45.6.1",
+    "electron-builder": "26.18.0"
+  },
+  "build": {
+    "appId": "io.github.husztibendeguz-maker.simple3dviewer",
+    "productName": "Simple 3D Viewer",
+    "directories": { "output": "dist", "buildResources": "build" },
+    "files": [
+      "index.html",
+      "manifest.webmanifest",
+      "css/**",
+      "js/**",
+      "icons/**",
+      "samples/**",
+      "desktop/**",
+      "package.json",
+      "!**/node_modules/three/src/**",
+      "!**/node_modules/three/examples/!(jsm)/**",
+      "!**/node_modules/replicad-opencascadejs/dist/replicad_with_exceptions*",
+      "!**/node_modules/*/{README.md,CHANGELOG.md,*.d.ts,*.map}"
+    ],
+    "asar": true,
+    "win": {
+      "target": [{ "target": "nsis", "arch": ["x64"] }],
+      "icon": "icons/icon-512.png"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": true,
+      "allowElevation": true,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "Simple 3D Viewer",
+      "deleteAppDataOnUninstall": true,
+      "runAfterFinish": true,
+      "multiLanguageInstaller": true,
+      "installerLanguages": ["en_US", "hu_HU"],
+      "include": "build/installer.nsh",
+      "artifactName": "Simple-3D-Viewer-Setup.${ext}"
+    },
+    "publish": [
+      { "provider": "github", "owner": "husztibendeguz-maker", "repo": "3d-viewer", "releaseType": "release" }
+    ]
+  }
+}

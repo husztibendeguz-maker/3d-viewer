@@ -3,7 +3,7 @@
 // default, so guide the user through Windows Settings, with a copy button for every extension.
 // The installed app is already registered for all formats (manifest file_handlers), so it appears there.
 
-import { t, onLangChange } from './i18n.js';
+import { t, getLang, onLangChange } from './i18n.js';
 
 export const FORMATS = [
   { id: 'step', label: 'STEP', exts: ['.step', '.stp'], color: '#2f6fde' },
@@ -95,33 +95,124 @@ function renderPick(card) {
   next.addEventListener('click', () => { step = 2; render(); });
 }
 
+/**
+ * Windows helper script (a .cmd that runs PowerShell), the same thing an installer such as Bambu Studio's does:
+ * finds the ProgId Chrome / Edge registered for the installed app, makes it the default for the chosen
+ * extensions (HKCU\Software\Classes\.ext), clears the previous per-user choice and tells Explorer.
+ * Only the current user's settings are touched; no administrator rights are needed.
+ */
+export function buildAssocScript(exts, lang = 'hu') {
+  const hu = lang === 'hu';
+  const msg = {
+    title: hu ? 'Simple 3D Viewer - fajltarsitas beallitasa' : 'Simple 3D Viewer - file association setup',
+    searching: hu ? 'A telepitett alkalmazas keresese...' : 'Looking for the installed app...',
+    notFound: hu ? 'Nem talalhato a telepitett Simple 3D Viewer. Telepitsd a bongeszobol, inditsd el egyszer, majd futtasd ujra ezt a fajlt.'
+      : 'The installed Simple 3D Viewer was not found. Install it from the browser, start it once, then run this file again.',
+    found: hu ? 'Megtalalva:' : 'Found:',
+    notCleared: hu ? 'a korabbi alapertelmezett nem torolheto' : 'the previous default could not be cleared',
+    done: hu ? 'Kesz! Ezek a fajlok mostantol dupla kattintasra a Simple 3D Viewerben nyilnak meg.' : 'Done! These files now open in Simple 3D Viewer on double-click.',
+  };
+  const q = (x) => `'${String(x).replace(/'/g, "''")}'`;
+  const lines = [
+    '<# : batch part (Windows runs this as a .cmd file, PowerShell runs the rest)',
+    '@echo off',
+    'powershell -NoProfile -ExecutionPolicy Bypass -Command "iex ((Get-Content -LiteralPath \'%~f0\' -Encoding UTF8) -join [Environment]::NewLine)"',
+    'echo.',
+    'pause',
+    'exit /b',
+    ': end of batch part #>',
+    `$exts = @(${exts.map(q).join(', ')})`,
+    `Write-Host ${q(msg.title)} -ForegroundColor Cyan`,
+    `Write-Host ${q(msg.searching)}`,
+    '$cu = [Microsoft.Win32.Registry]::CurrentUser',
+    "$classes = $cu.OpenSubKey('Software\\Classes')",
+    '$found = @()',
+    'foreach ($n in $classes.GetSubKeyNames()) {',
+    "  if ($n.StartsWith('.') -or -not $n.Contains('.')) { continue }",
+    '  $k = $classes.OpenSubKey($n + \'\\Application\')',
+    '  if ($k) {',
+    "    $an = [string]$k.GetValue('ApplicationName'); $k.Close()",
+    "    if ($an -match 'Simple 3D Viewer|3D N.zeget') { $found += $n }",
+    '  }',
+    '}',
+    `if (-not $found) { Write-Host ${q(msg.notFound)} -ForegroundColor Yellow; return }`,
+    `Write-Host (${q(msg.found)} + ' ' + ($found -join ', '))`,
+    "$dry = $env:S3V_DRYRUN -eq '1'",
+    'foreach ($e in $exts) {',
+    '  # prefer the registration the browser itself listed for this extension',
+    '  $progId = $found[0]',
+    "  $lk = $cu.OpenSubKey('Software\\Classes\\' + $e + '\\OpenWithProgids')",
+    '  if ($lk) { foreach ($v in $lk.GetValueNames()) { if ($found -contains $v) { $progId = $v } }; $lk.Close() }',
+    '  if ($dry) { Write-Host "  [dry run] $e -> $progId"; continue }',
+    "  $ck = $cu.CreateSubKey('Software\\Classes\\' + $e)",
+    "  $ck.SetValue('', $progId)",
+    "  $ow = $ck.CreateSubKey('OpenWithProgids'); $ow.SetValue($progId, [byte[]]@(), 'None'); $ow.Close(); $ck.Close()",
+    "  foreach ($uc in 'UserChoice', 'UserChoiceLatest') {",
+    "    $path = 'Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\FileExts\\' + $e + '\\' + $uc",
+    `    try { $cu.DeleteSubKeyTree($path, $false) } catch { Write-Host ("  " + $e + ": " + ${q(msg.notCleared)}) -ForegroundColor Yellow }`,
+    '  }',
+    '  Write-Host "  OK  $e" -ForegroundColor Green',
+    '}',
+    "Add-Type -Namespace S3V -Name Shell -MemberDefinition '[DllImport(\"shell32.dll\")] public static extern void SHChangeNotify(int e, uint f, System.IntPtr a, System.IntPtr b);'",
+    '[S3V.Shell]::SHChangeNotify(0x08000000, 0, [System.IntPtr]::Zero, [System.IntPtr]::Zero)',
+    `if (-not $dry) { Write-Host ${q(msg.done)} -ForegroundColor Green }`,
+  ];
+  return lines.join('\r\n') + '\r\n';
+}
+
+function downloadScript(exts) {
+  const blob = new Blob([buildAssocScript(exts, getLang())], { type: 'application/octet-stream' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'Simple-3D-Viewer-fajltarsitas.cmd';
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+}
+
 function renderGuide(card) {
   const sel = selected();
   const done = new Set(load(KEY_DONE, []));
   const exts = FORMATS.filter((f) => sel.has(f.id)).flatMap((f) => f.exts.map((e) => ({ e, f })));
   card.innerHTML = `
     <h2>${t('assocStep2Title')}</h2>
-    <p class="muted">${t('assocWhy')}</p>
-    <ol class="assoc-how">
-      <li>${t('assocHow1')}</li>
-      <li>${t('assocHow2')}</li>
-      <li>${t('assocHow3')}</li>
-    </ol>
-    <a class="btn btn-primary assoc-settings" href="ms-settings:defaultapps">${t('assocOpenSettings')}</a>
-    <div class="assoc-list">
-      ${exts.map(({ e, f }) => `
-        <div class="assoc-row ${done.has(e) ? 'done' : ''}" data-ext="${e}">
-          ${fileIcon(f.label, f.color)}
-          <code class="ext">${e}</code>
-          <button type="button" class="btn small" data-act="copy">${t('assocCopy')}</button>
-          <label class="done-tick"><input type="checkbox" ${done.has(e) ? 'checked' : ''}> ${t('assocDone')}</label>
-        </div>`).join('')}
+    <div class="assoc-chips">${FORMATS.filter((f) => sel.has(f.id)).map((f) => `<span class="chip">${fileIcon(f.label, f.color)}${f.label}</span>`).join('')}</div>
+    <div class="assoc-auto">
+      <p>${t('assocAutoIntro')}</p>
+      <button type="button" class="btn btn-primary" data-act="download">${t('assocAutoBtn')}</button>
+      <ol class="assoc-how">
+        <li>${t('assocAuto1')}</li>
+        <li>${t('assocAuto2')}</li>
+        <li>${t('assocAuto3')}</li>
+      </ol>
+      <p class="muted small">${t('assocAutoNote')}</p>
     </div>
-    <p class="muted small">${t('assocAlt')}</p>
+    <details class="assoc-manual">
+      <summary>${t('assocManual')}</summary>
+      <p class="muted">${t('assocWhy')}</p>
+      <ol class="assoc-how">
+        <li>${t('assocHow1')}</li>
+        <li>${t('assocHow2')}</li>
+        <li>${t('assocHow3')}</li>
+      </ol>
+      <a class="btn assoc-settings" href="ms-settings:defaultapps">${t('assocOpenSettings')}</a>
+      <div class="assoc-list">
+        ${exts.map(({ e, f }) => `
+          <div class="assoc-row ${done.has(e) ? 'done' : ''}" data-ext="${e}">
+            ${fileIcon(f.label, f.color)}
+            <code class="ext">${e}</code>
+            <button type="button" class="btn small" data-act="copy">${t('assocCopy')}</button>
+            <label class="done-tick"><input type="checkbox" ${done.has(e) ? 'checked' : ''}> ${t('assocDone')}</label>
+          </div>`).join('')}
+      </div>
+      <p class="muted small">${t('assocAlt')}</p>
+    </details>
     <div class="modal-actions">
       <button type="button" class="btn" data-act="back">${t('assocBack')}</button>
       <button type="button" class="btn btn-primary" data-act="close">${t('assocClose')}</button>
     </div>`;
+  card.querySelector('[data-act="download"]').addEventListener('click', () => downloadScript(exts.map((x) => x.e)));
   card.querySelectorAll('.assoc-row').forEach((row) => {
     const ext = row.dataset.ext;
     const copyBtn = row.querySelector('[data-act="copy"]');

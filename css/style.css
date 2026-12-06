@@ -209,6 +209,15 @@ kbd { font: 11px ui-monospace, Consolas, monospace; color: var(--muted); border:
 .assoc-row.done .ext { color: #2b8a3e; text-decoration: line-through; }
 .modal-actions { display: flex; justify-content: flex-end; gap: 8px; border-top: 1px solid var(--line); padding-top: 12px; }
 .btn:disabled { opacity: .5; cursor: default; }
+.assoc-chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 2px 0 12px; }
+.chip { display: inline-flex; align-items: center; gap: 5px; padding: 3px 9px 3px 5px; border: 1px solid var(--line); border-radius: 999px; font-size: 13px; font-weight: 600; }
+.chip .fmt-icon { width: 16px; height: 19px; }
+.assoc-auto { background: #f5f8fd; border: 1px solid #dbe6f8; border-radius: 10px; padding: 12px 14px; margin-bottom: 12px; }
+.assoc-auto p { margin: 0 0 10px; font-size: 13.5px; line-height: 1.45; }
+.assoc-auto .assoc-how { margin-top: 10px; }
+.assoc-auto .muted.small { margin: 0; }
+.assoc-manual { margin-bottom: 12px; }
+.assoc-manual summary { cursor: pointer; color: var(--accent); font-size: 13.5px; margin-bottom: 8px; }
 
 /* ---------- status bar ---------- */
 .statusbar {

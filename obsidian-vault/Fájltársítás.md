@@ -13,13 +13,22 @@ Később bármikor elérhető az eszköztár **Fájltársítás** gombjával.
 - **Összes formátum** pipa: mindet ki- vagy bekapcsolja (részleges választásnál köztes állapotot mutat).
 - A választást a program megjegyzi.
 
-## 2. lépés: jóváhagyás a Windowsban
-Biztonsági okból a Windows **egyetlen programnak sem** engedi, hogy saját magát állítsa be alapértelmezettnek
-(a hagyományos telepített programoknak sem), ezt a felhasználónak kell egyszer jóváhagynia. A program végigvezet:
-1. **Windows beállítások megnyitása** gomb → Alapértelmezett alkalmazások.
-2. A felső fájltípus-keresőbe a kiterjesztés beillesztése (minden kiterjesztés mellett **Másolás** gomb).
-3. Találat → „Simple 3D Viewer” → Alapértelmezett beállítása.
-4. A listában **Kész** pipával követhető, mi van már beállítva.
+## 2. lépés: beállítás
+### Egy kattintással (ajánlott)
+Úgy, ahogy a Bambu Studio vagy a PrusaSlicer telepítője csinálja: a program legenerál egy kis beállító fájlt
+(`Simple-3D-Viewer-fajltarsitas.cmd`) a kiválasztott kiterjesztésekkel. Elindítva:
+1. megkeresi, milyen azonosítóval (ProgId, pl. `Chrome.3987825561`) regisztrálta a böngésző a telepített alkalmazást;
+2. a kiválasztott kiterjesztésekhez ezt állítja be alapértelmezettnek (`HKCU\Software\Classes\.ext`);
+3. törli az adott kiterjesztés korábbi egyéni választását (`UserChoice`), hogy az új beállítás érvényesüljön;
+4. szól az Intézőnek, hogy frissítse a társításokat.
+
+Csak a saját felhasználó beállításait módosítja, rendszergazdai jog nem kell. Mivel internetről letöltött fájl,
+a Windows első futtatáskor figyelmeztethet („További információ” → „Futtatás mindenképp”).
+Próbafuttatás változtatás nélkül: `S3V_DRYRUN=1` környezeti változóval.
+
+### Kézzel
+A „Inkább kézzel állítanám be a Windowsban” résznél: **Windows beállítások megnyitása** → Alapértelmezett alkalmazások →
+a kiterjesztés beillesztése (Másolás gomb) → „Simple 3D Viewer” → Alapértelmezett beállítása. A **Kész** pipával követhető.
 
 Másik mód: jobb klikk egy fájlon → Társítás → Másik alkalmazás választása → Simple 3D Viewer → Mindig.
 

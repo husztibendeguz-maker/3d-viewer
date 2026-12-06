@@ -34,6 +34,12 @@
     </button>
     <input type="file" id="file-input" hidden>
 
+    <button id="btn-samples" class="btn" data-i18n-title="samplesTip">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><rect x="3" y="3" width="7.5" height="7.5" rx="1.5"/><circle cx="17.25" cy="6.75" r="3.75"/><path d="M6.75 13.5 10.5 21H3z"/><rect x="13.5" y="13.5" width="7.5" height="7.5" rx="3.75"/></svg>
+      <span class="lbl" data-i18n="samples"></span>
+      <svg class="caret" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="m7 10 5 5 5-5"/></svg>
+    </button>
+
     <span class="sep"></span>
 
     <button id="btn-fit" class="btn icon" data-i18n-title="fit">
@@ -122,6 +128,8 @@
   <button data-view="bottom"><span data-i18n="viewBottom"></span><kbd>6</kbd></button>
   <button data-view="iso"><span data-i18n="viewIso"></span><kbd>0</kbd></button>
 </div>
+
+<div id="samples-menu" class="menu menu-wide" role="menu"></div>
 
 <script type="module" src="js/main.js"></script>
 </body>

@@ -1,0 +1,11 @@
+[
+  { "file": "oszlop-furattal.step", "hu": "Oszlop furattal, keresztfuratokkal, peremmel", "en": "Column with bore, cross holes and flange" },
+  { "file": "perforalt-lap.step", "hu": "Perforált lap (furatok, horony, ablak)", "en": "Perforated plate (holes, slot, window)" },
+  { "file": "doboz-hejszerkezet.step", "hu": "Héjas doboz ablakkal, csavartornyokkal", "en": "Shelled housing with window and bosses" },
+  { "file": "cso-elagazas.step", "hu": "Cső T-elágazás peremekkel", "en": "Pipe tee with flanges" },
+  { "file": "fogaskerek.step", "hu": "Fogaskerék reteszhornyos furattal", "en": "Gear with keyed bore" },
+  { "file": "lyukas-gomb.step", "hu": "Üreges gömb furatokkal", "en": "Hollow sphere with holes" },
+  { "file": "osszeallitas.step", "hu": "Színes összeállítás (6 alkatrész)", "en": "Coloured assembly (6 parts)" },
+  { "file": "oszlop-furattal.stl", "hu": "Oszlop furattal (STL)", "en": "Column with bore (STL)" },
+  { "file": "fogaskerek.stl", "hu": "Fogaskerék (STL)", "en": "Gear (STL)" }
+]

@@ -387,22 +387,67 @@ if ('launchQueue' in window) {
 /* ---------------- toolbar ---------------- */
 
 const viewsMenu = $('views-menu');
-$('btn-views').addEventListener('click', (e) => {
-  e.stopPropagation();
-  const open = !viewsMenu.classList.contains('open');
-  if (open) {
-    const r = e.currentTarget.getBoundingClientRect();
-    viewsMenu.style.left = `${Math.max(4, Math.min(r.left, window.innerWidth - 200))}px`;
-    viewsMenu.style.top = `${r.bottom + 4}px`;
-  }
-  viewsMenu.classList.toggle('open', open);
-});
+const samplesMenu = $('samples-menu');
+const closeMenus = () => { viewsMenu.classList.remove('open'); samplesMenu.classList.remove('open'); };
+
+function toggleMenu(menu, button) {
+  const open = !menu.classList.contains('open');
+  closeMenus();
+  if (!open) return;
+  menu.classList.add('open');
+  const r = button.getBoundingClientRect();
+  menu.style.left = `${Math.max(4, Math.min(r.left, window.innerWidth - menu.offsetWidth - 4))}px`;
+  menu.style.top = `${r.bottom + 4}px`;
+}
+
+$('btn-views').addEventListener('click', (e) => { e.stopPropagation(); toggleMenu(viewsMenu, e.currentTarget); });
 viewsMenu.addEventListener('click', (e) => {
   e.stopPropagation();
   const b = e.target.closest('[data-view]');
-  if (b) { setView(b.dataset.view); viewsMenu.classList.remove('open'); }
+  if (b) { setView(b.dataset.view); closeMenus(); }
 });
-document.addEventListener('click', () => viewsMenu.classList.remove('open'));
+
+// Sample models (samples/index.json) – handy to check the viewer on any device
+let samples = [];
+function renderSamplesMenu() {
+  samplesMenu.innerHTML = '';
+  for (const s of samples) {
+    const b = document.createElement('button');
+    b.dataset.file = s.file;
+    const label = document.createElement('span');
+    label.textContent = s[getLang()] || s.en || s.file;
+    const kind = document.createElement('span');
+    kind.className = 'fmt';
+    kind.textContent = extOf(s.file);
+    b.append(label, kind);
+    samplesMenu.append(b);
+  }
+}
+fetch('samples/index.json').then((r) => (r.ok ? r.json() : [])).then((list) => {
+  samples = list;
+  renderSamplesMenu();
+}).catch(() => {});
+
+$('btn-samples').addEventListener('click', (e) => {
+  e.stopPropagation();
+  if (samples.length) toggleMenu(samplesMenu, e.currentTarget);
+});
+samplesMenu.addEventListener('click', async (e) => {
+  e.stopPropagation();
+  const b = e.target.closest('[data-file]');
+  if (!b) return;
+  closeMenus();
+  const file = b.dataset.file;
+  try {
+    const res = await fetch(`samples/${encodeURIComponent(file)}`);
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    await loadBuffer(file, await res.arrayBuffer());
+  } catch (err) {
+    console.error(err);
+    toast(`${t('loadError', { name: file })}${err?.message ? ` – ${err.message}` : ''}`);
+  }
+});
+document.addEventListener('click', closeMenus);
 
 $('btn-fit').addEventListener('click', () => fitView());
 $('btn-iso').addEventListener('click', () => setView('iso'));
@@ -510,7 +555,7 @@ window.addEventListener('keydown', (e) => {
     case 'p': setProjection(!camera.isOrthographicCamera); break;
     case 'm': setMeasure(!measure.active); break;
     case 'escape':
-      viewsMenu.classList.remove('open');
+      closeMenus();
       if (measure.active) { if (measure.first) measure.cancel(); else setMeasure(false); }
       break;
     default: return;
@@ -530,6 +575,7 @@ function applyLanguage() {
   updateStatus();
   measure.refreshLabels();
   renderMeasureList(measure.items);
+  renderSamplesMenu();
   invalidate();
 }
 onLangChange(applyLanguage);

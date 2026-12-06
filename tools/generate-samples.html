@@ -1,0 +1,181 @@
+<!DOCTYPE html>
+<html lang="hu">
+<head>
+<meta charset="utf-8">
+<title>Sample generator</title>
+<style>body{font:14px ui-monospace,Consolas,monospace;padding:16px} .ok{color:#087f5b} .err{color:#c92a2a}</style>
+</head>
+<body>
+<h3>Test model generator (replicad / OpenCascade)</h3>
+<pre id="log"></pre>
+<script type="module">
+// Builds test solids with a real CAD kernel and saves them as STEP (+ a few STL) through the local receiver.
+const logEl = document.getElementById('log');
+const log = (msg, cls = '') => { const s = document.createElement('span'); s.className = cls; s.textContent = msg + '\n'; logEl.append(s); };
+const SAVE_URL = 'http://127.0.0.1:8766/';
+
+const OC_BASE = 'https://cdn.jsdelivr.net/npm/replicad-opencascadejs@1.2.1/dist/';
+const { default: opencascade } = await import(OC_BASE + 'replicad_single.js');
+log('Loading OpenCascade…');
+const OC = await opencascade({ locateFile: () => OC_BASE + 'replicad_single.wasm' });
+const R = await import('https://esm.sh/replicad@1.2.1');
+R.setOC(OC);
+log('Ready.');
+
+const {
+  makeCylinder, makeBox, makeSphere, makeCompound, drawCircle, drawRoundedRectangle,
+  drawPolysides, draw, exportSTEP,
+} = R;
+
+const tryFillet = (shape, r, filter, label) => {
+  try { return shape.fillet(r, filter); } catch (e) { log(`  (fillet skipped: ${label}: ${e.message || e})`, 'err'); return shape; }
+};
+const shellOpenTop = (shape, t, z) => {
+  try { return shape.shell(t, (f) => f.inPlane('XY', z)); } catch (e) {
+    return shape.shell({ thickness: t, filter: new R.FaceFinder().inPlane('XY', z) });
+  }
+};
+
+/* ---------- 1. Column with central bore, cross holes and bolt flange ---------- */
+function column() {
+  let s = makeCylinder(50, 15).fuse(makeCylinder(30, 150));
+  s = tryFillet(s, 3, (e) => e.inPlane('XY', 15), 'flange');
+  s = tryFillet(s, 2, (e) => e.inPlane('XY', 150), 'top');
+  s = s.cut(makeCylinder(15, 170, [0, 0, -10]));                       // central bore Ø30
+  s = s.cut(makeCylinder(6, 100, [-50, 0, 95], [1, 0, 0]));             // cross hole X Ø12
+  s = s.cut(makeCylinder(6, 100, [0, -50, 115], [0, 1, 0]));            // cross hole Y Ø12
+  s = s.cut(makeBox([-8, -40, 40], [8, 40, 70]));                       // window through the wall
+  for (let i = 0; i < 6; i++) {                                         // 6 x Ø9 bolt holes, PCD 80
+    const a = (i / 6) * Math.PI * 2;
+    s = s.cut(makeCylinder(4.5, 30, [40 * Math.cos(a), 40 * Math.sin(a), -5]));
+  }
+  return s;
+}
+
+/* ---------- 2. Perforated plate ---------- */
+function plate() {
+  let d = drawRoundedRectangle(200, 120, 10);
+  for (let ix = 0; ix < 6; ix++) for (let iy = 0; iy < 3; iy++) {
+    d = d.cut(drawCircle(5).translate(-75 + ix * 20, -30 + iy * 20));
+  }
+  d = d.cut(drawRoundedRectangle(60, 14, 7).translate(55, 30));          // slot
+  d = d.cut(drawRoundedRectangle(40, 50, 6).translate(65, -20));         // window
+  let s = d.sketchOnPlane('XY').extrude(10);
+  s = s.cut(makeCylinder(8, 4, [55, -20 - 40, 8]).fuse(makeCylinder(4, 20, [55, -60, -5]))); // counterbore
+  return s;
+}
+
+/* ---------- 3. Shelled housing with window and bosses ---------- */
+function housing() {
+  let s = drawRoundedRectangle(120, 80, 10).sketchOnPlane('XY').extrude(50);
+  s = tryFillet(s, 5, (e) => e.inPlane('XY', 0), 'bottom');
+  s = shellOpenTop(s, 3, 50);                                             // 3 mm walls, inward, open top
+  for (const [x, y] of [[-48, -28], [48, -28], [-48, 28], [48, 28]]) {
+    s = s.fuse(makeCylinder(5, 44, [x, y, 2])).cut(makeCylinder(1.6, 44, [x, y, 8]));
+  }
+  s = s.fuse(makeBox([-1.5, -38.5, 2], [1.5, 38.5, 30]));                // rib
+  s = s.cut(makeBox([-25, -50, 18], [25, -30, 42]));                      // window in the front wall
+  s = s.cut(makeCylinder(8, 20, [70, 0, 25], [-1, 0, 0]));                // round hole in the side wall
+  return s;
+}
+
+/* ---------- 4. Pipe tee ---------- */
+function tee() {
+  let outer = makeCylinder(25, 160, [-80, 0, 0], [1, 0, 0]).fuse(makeCylinder(20, 80, [0, 0, 0], [0, 0, 1]));
+  outer = outer.fuse(makeCylinder(35, 8, [-80, 0, 0], [1, 0, 0])).fuse(makeCylinder(35, 8, [72, 0, 0], [1, 0, 0]));
+  outer = outer.fuse(makeCylinder(30, 8, [0, 0, 72], [0, 0, 1]));
+  let s = outer.cut(makeCylinder(20, 170, [-85, 0, 0], [1, 0, 0])).cut(makeCylinder(15, 90, [0, 0, 0], [0, 0, 1]));
+  for (let i = 0; i < 4; i++) {                                           // flange bolt holes
+    const a = Math.PI / 4 + (i * Math.PI) / 2;
+    s = s.cut(makeCylinder(3, 180, [-90, 29 * Math.cos(a), 29 * Math.sin(a)], [1, 0, 0]));
+    s = s.cut(makeCylinder(3, 20, [24 * Math.cos(a), 24 * Math.sin(a), 65], [0, 0, 1]));
+  }
+  return s;
+}
+
+/* ---------- 5. Gear ---------- */
+function gear() {
+  const N = 24, rTip = 50, rRoot = 43;
+  const pts = [];
+  for (let i = 0; i < N; i++) {
+    const a0 = (i / N) * Math.PI * 2, step = (Math.PI * 2) / N;
+    for (const [f, r] of [[0, rRoot], [0.22, rRoot], [0.36, rTip], [0.64, rTip], [0.78, rRoot]]) {
+      const a = a0 + f * step;
+      pts.push([r * Math.cos(a), r * Math.sin(a)]);
+    }
+  }
+  let pen = draw(pts[0]);
+  for (const p of pts.slice(1)) pen = pen.lineTo(p);
+  let d = pen.close();
+  d = d.cut(drawCircle(10).fuse(drawRoundedRectangle(6, 8, 0.5).translate(0, 11)));   // bore Ø20 + keyway
+  for (let i = 0; i < 6; i++) {
+    const a = (i / 6) * Math.PI * 2;
+    d = d.cut(drawCircle(7).translate(27 * Math.cos(a), 27 * Math.sin(a)));
+  }
+  return d.sketchOnPlane('XY').extrude(15);
+}
+
+/* ---------- 6. Hollow sphere with holes ---------- */
+function sphere() {
+  let s = makeSphere(40).cut(makeSphere(34));
+  s = s.cut(makeCylinder(18, 100, [-50, 0, 0], [1, 0, 0]));
+  s = s.cut(makeCylinder(18, 100, [0, -50, 0], [0, 1, 0]));
+  s = s.cut(makeCylinder(18, 100, [0, 0, -50], [0, 0, 1]));
+  return s;
+}
+
+/* ---------- 7. Coloured assembly ---------- */
+function assembly() {
+  const base = drawRoundedRectangle(160, 160, 12).sketchOnPlane('XY').extrude(12)
+    .cut(makeCylinder(15, 20, [0, 0, -2]));
+  const holes = [[-60, -60], [60, -60], [-60, 60], [60, 60]];
+  let baseH = base;
+  for (const [x, y] of holes) baseH = baseH.cut(makeCylinder(5.5, 20, [x, y, -2]));
+  const col = column().translate([0, 0, 12]);
+  const bolts = holes.map(([x, y]) => {
+    const head = drawPolysides(9, 6).sketchOnPlane('XY', 12).extrude(6);
+    return head.fuse(makeCylinder(5, 24, [0, 0, -12])).translate([x, y, 0]);
+  });
+  return [
+    { shape: baseH, name: 'Alaplap', color: '#8a94a3' },
+    { shape: col, name: 'Oszlop', color: '#3b7bea' },
+    ...bolts.map((b, i) => ({ shape: b, name: `Csavar ${i + 1}`, color: '#f2b705' })),
+  ];
+}
+
+async function save(name, blob) {
+  const res = await fetch(SAVE_URL + name, { method: 'PUT', body: blob });
+  if (!res.ok) throw new Error('save failed ' + res.status);
+  log(`saved ${name} (${(blob.size / 1024).toFixed(1)} KB)`, 'ok');
+}
+
+const stepOf = (items) => exportSTEP(items, { unit: 'MM', modelUnit: 'MM' });
+
+const jobs = [
+  ['oszlop-furattal', column, '#9aa6b8', true],
+  ['perforalt-lap', plate, '#c9ced6', false],
+  ['doboz-hejszerkezet', housing, '#e07b39', false],
+  ['cso-elagazas', tee, '#6aa84f', false],
+  ['fogaskerek', gear, '#b0b7c3', true],
+  ['lyukas-gomb', sphere, '#c94f7c', false],
+];
+for (const [name, fn, color, stl] of jobs) {
+  try {
+    const t0 = performance.now();
+    const shape = fn();
+    await save(`${name}.step`, stepOf([{ shape, name, color }]));
+    if (stl) await save(`${name}.stl`, shape.blobSTL({ tolerance: 0.02, angularTolerance: 0.1, binary: true }));
+    log(`  ${name}: ${Math.round(performance.now() - t0)} ms`);
+  } catch (e) {
+    log(`FAILED ${name}: ${e.stack || e}`, 'err');
+  }
+}
+try {
+  await save('osszeallitas.step', stepOf(assembly()));
+} catch (e) {
+  log(`FAILED osszeallitas: ${e.stack || e}`, 'err');
+}
+log('DONE');
+</script>
+</body>
+</html>

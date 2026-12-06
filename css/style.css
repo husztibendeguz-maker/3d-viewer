@@ -76,6 +76,8 @@ select {
   background: none; color: var(--fg); font: inherit; font-size: 14px; cursor: pointer; text-align: left;
 }
 .menu button:hover { background: #f1f4f8; }
+.menu-wide { min-width: 300px; max-width: calc(100vw - 8px); }
+.menu .fmt { font: 11px ui-monospace, Consolas, monospace; color: var(--muted); text-transform: uppercase; }
 kbd { font: 11px ui-monospace, Consolas, monospace; color: var(--muted); border: 1px solid var(--line); border-radius: 4px; padding: 1px 5px; }
 
 /* ---------- viewport ---------- */

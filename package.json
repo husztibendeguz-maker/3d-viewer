@@ -8,18 +8,19 @@
   "main": "desktop/main.js",
   "scripts": {
     "start": "electron .",
-    "dist": "electron-builder --win --publish never"
+    "vendor": "node desktop/vendor.js",
+    "dist": "node desktop/vendor.js && electron-builder --win --publish never"
   },
   "dependencies": {
-    "electron-updater": "6.8.11",
+    "electron-updater": "6.8.11"
+  },
+  "devDependencies": {
+    "electron": "45.6.1",
+    "electron-builder": "26.18.0",
     "occt-import-js": "0.0.23",
     "replicad-opencascadejs": "1.2.1",
     "three": "0.187.0",
     "three-mesh-bvh": "0.10.0"
-  },
-  "devDependencies": {
-    "electron": "45.6.1",
-    "electron-builder": "26.18.0"
   },
   "build": {
     "appId": "io.github.husztibendeguz-maker.simple3dviewer",
@@ -33,10 +34,9 @@
       "icons/**",
       "samples/**",
       "desktop/**",
+      "vendor/**",
       "package.json",
-      "!**/node_modules/three/src/**",
-      "!**/node_modules/replicad-opencascadejs/dist/replicad_with_exceptions*",
-      "!**/node_modules/*/{README.md,CHANGELOG.md,*.d.ts,*.map}"
+      "!desktop/vendor.js"
     ],
     "asar": true,
     "win": {

@@ -103,17 +103,105 @@ function renderPick(card) {
  */
 export function buildAssocScript(exts, lang = 'hu') {
   const hu = lang === 'hu';
+  // ASCII only: the console window may not use UTF-8
   const msg = {
     title: hu ? 'Simple 3D Viewer - fajltarsitas beallitasa' : 'Simple 3D Viewer - file association setup',
     searching: hu ? 'A telepitett alkalmazas keresese...' : 'Looking for the installed app...',
-    notFound: hu ? 'Nem talalhato a telepitett Simple 3D Viewer. Telepitsd a bongeszobol, inditsd el egyszer, majd futtasd ujra ezt a fajlt.'
-      : 'The installed Simple 3D Viewer was not found. Install it from the browser, start it once, then run this file again.',
     found: hu ? 'Megtalalva:' : 'Found:',
+    shortcut: hu ? 'Parancsikon alapjan regisztralva:' : 'Registered from the app shortcut:',
+    notFound: hu ? 'Nem talalhato a telepitett Simple 3D Viewer. Telepitsd Chrome-ban vagy Edge-ben (menu -> Alkalmazas telepitese, NEM parancsikon letrehozasa), inditsd el egyszer, majd futtasd ujra ezt a fajlt.'
+      : 'The installed Simple 3D Viewer was not found. Install it in Chrome or Edge (menu -> Install app, NOT create shortcut), start it once, then run this file again.',
+    seen: hu ? 'Talalt hasonlo parancsikonok:' : 'Similar shortcuts found:',
     notCleared: hu ? 'a korabbi alapertelmezett nem torolheto' : 'the previous default could not be cleared',
     done: hu ? 'Kesz! Ezek a fajlok mostantol dupla kattintasra a Simple 3D Viewerben nyilnak meg.' : 'Done! These files now open in Simple 3D Viewer on double-click.',
   };
   const q = (x) => `'${String(x).replace(/'/g, "''")}'`;
-  const lines = [
+  const ps = String.raw`
+$exts = @(__EXTS__)
+$appPattern = 'Simple 3D Viewer|3D N.zeget'
+$dry = $env:S3V_DRYRUN -eq '1'
+Write-Host __TITLE__ -ForegroundColor Cyan
+Write-Host __SEARCHING__
+$cu = [Microsoft.Win32.Registry]::CurrentUser
+
+# 1) the handler the browser (Chrome, Edge, ...) registered when the app was installed
+$found = @()
+if ($env:S3V_FORCE_SHORTCUT -ne '1') {
+  $classes = $cu.OpenSubKey('Software\Classes')
+  foreach ($n in $classes.GetSubKeyNames()) {
+    if ($n.StartsWith('.')) { continue }
+    $k = $classes.OpenSubKey($n + '\Application')
+    if ($k) { $an = [string]$k.GetValue('ApplicationName'); $k.Close(); if ($an -match $appPattern) { $found += $n } }
+  }
+}
+
+# 2) otherwise: the app's shortcut (Start menu / desktop) -> register our own handler from it
+if (-not $found) {
+  $sh = New-Object -ComObject WScript.Shell
+  $dirs = @('Programs', 'CommonPrograms', 'Desktop', 'CommonDesktopDirectory') | ForEach-Object { [Environment]::GetFolderPath($_) }
+  $lnk = $null; $seen = @()
+  foreach ($d in $dirs) {
+    if (-not $d -or -not (Test-Path $d)) { continue }
+    foreach ($f in Get-ChildItem -Path $d -Filter *.lnk -Recurse -ErrorAction SilentlyContinue) {
+      if ($f.BaseName -match 'Viewer|zeget') { $seen += $f.FullName }
+      if ($f.BaseName -notmatch $appPattern) { continue }
+      $s = $sh.CreateShortcut($f.FullName)
+      if ($s.Arguments -match '--app-id=') { $lnk = $s; break }
+    }
+    if ($lnk) { break }
+  }
+  if ($lnk) {
+    $handler = 'Simple3DViewer.Model'
+    $base = 'Software\Classes\' + $handler
+    if (-not $dry) {
+      $k = $cu.CreateSubKey($base); $k.SetValue('', 'Simple 3D Viewer'); $k.Close()
+      $k = $cu.CreateSubKey($base + '\Application'); $k.SetValue('ApplicationName', 'Simple 3D Viewer'); $k.Close()
+      if ($lnk.IconLocation) { $k = $cu.CreateSubKey($base + '\DefaultIcon'); $k.SetValue('', $lnk.IconLocation); $k.Close() }
+      $k = $cu.CreateSubKey($base + '\shell\open\command'); $k.SetValue('', '"' + $lnk.TargetPath + '" ' + $lnk.Arguments + ' --single-argument %1'); $k.Close()
+    }
+    Write-Host (__SHORTCUT__ + ' ' + $lnk.FullName)
+    if ($dry) { Write-Host ('  [dry run] "' + $lnk.TargetPath + '" ' + $lnk.Arguments + ' --single-argument %1') }
+    $found = @($handler)
+  }
+}
+
+if (-not $found) {
+  Write-Host __NOTFOUND__ -ForegroundColor Yellow
+  if ($seen) { Write-Host __SEEN__; $seen | ForEach-Object { Write-Host ('  ' + $_) } }
+  return
+}
+Write-Host (__FOUND__ + ' ' + ($found -join ', '))
+
+foreach ($e in $exts) {
+  # prefer the registration the browser itself listed for this extension
+  $progId = $found[0]
+  $lk = $cu.OpenSubKey('Software\Classes\' + $e + '\OpenWithProgids')
+  if ($lk) { foreach ($v in $lk.GetValueNames()) { if ($found -contains $v) { $progId = $v } }; $lk.Close() }
+  if ($dry) { Write-Host "  [dry run] $e -> $progId"; continue }
+  $ck = $cu.CreateSubKey('Software\Classes\' + $e)
+  $ck.SetValue('', $progId)
+  $ow = $ck.CreateSubKey('OpenWithProgids'); $ow.SetValue($progId, [byte[]]@(), 'None'); $ow.Close(); $ck.Close()
+  foreach ($uc in 'UserChoice', 'UserChoiceLatest') {
+    $path = 'Software\Microsoft\Windows\CurrentVersion\Explorer\FileExts\' + $e + '\' + $uc
+    try { $cu.DeleteSubKeyTree($path, $false) } catch { Write-Host ('  ' + $e + ': ' + __NOTCLEARED__) -ForegroundColor Yellow }
+  }
+  Write-Host "  OK  $e" -ForegroundColor Green
+}
+Add-Type -Namespace S3V -Name Shell -MemberDefinition '[DllImport("shell32.dll")] public static extern void SHChangeNotify(int e, uint f, System.IntPtr a, System.IntPtr b);'
+[S3V.Shell]::SHChangeNotify(0x08000000, 0, [System.IntPtr]::Zero, [System.IntPtr]::Zero)
+if (-not $dry) { Write-Host __DONE__ -ForegroundColor Green }
+`;
+  const body = ps
+    .replace('__EXTS__', exts.map(q).join(', '))
+    .replace('__TITLE__', q(msg.title))
+    .replace('__SEARCHING__', q(msg.searching))
+    .replace('__SHORTCUT__', q(msg.shortcut))
+    .replace('__NOTFOUND__', q(msg.notFound))
+    .replace('__SEEN__', q(msg.seen))
+    .replace('__FOUND__', q(msg.found))
+    .replace('__NOTCLEARED__', q(msg.notCleared))
+    .replace('__DONE__', q(msg.done));
+  const header = [
     '<# : batch part (Windows runs this as a .cmd file, PowerShell runs the rest)',
     '@echo off',
     'powershell -NoProfile -ExecutionPolicy Bypass -Command "iex ((Get-Content -LiteralPath \'%~f0\' -Encoding UTF8) -join [Environment]::NewLine)"',
@@ -121,43 +209,8 @@ export function buildAssocScript(exts, lang = 'hu') {
     'pause',
     'exit /b',
     ': end of batch part #>',
-    `$exts = @(${exts.map(q).join(', ')})`,
-    `Write-Host ${q(msg.title)} -ForegroundColor Cyan`,
-    `Write-Host ${q(msg.searching)}`,
-    '$cu = [Microsoft.Win32.Registry]::CurrentUser',
-    "$classes = $cu.OpenSubKey('Software\\Classes')",
-    '$found = @()',
-    'foreach ($n in $classes.GetSubKeyNames()) {',
-    "  if ($n.StartsWith('.') -or -not $n.Contains('.')) { continue }",
-    '  $k = $classes.OpenSubKey($n + \'\\Application\')',
-    '  if ($k) {',
-    "    $an = [string]$k.GetValue('ApplicationName'); $k.Close()",
-    "    if ($an -match 'Simple 3D Viewer|3D N.zeget') { $found += $n }",
-    '  }',
-    '}',
-    `if (-not $found) { Write-Host ${q(msg.notFound)} -ForegroundColor Yellow; return }`,
-    `Write-Host (${q(msg.found)} + ' ' + ($found -join ', '))`,
-    "$dry = $env:S3V_DRYRUN -eq '1'",
-    'foreach ($e in $exts) {',
-    '  # prefer the registration the browser itself listed for this extension',
-    '  $progId = $found[0]',
-    "  $lk = $cu.OpenSubKey('Software\\Classes\\' + $e + '\\OpenWithProgids')",
-    '  if ($lk) { foreach ($v in $lk.GetValueNames()) { if ($found -contains $v) { $progId = $v } }; $lk.Close() }',
-    '  if ($dry) { Write-Host "  [dry run] $e -> $progId"; continue }',
-    "  $ck = $cu.CreateSubKey('Software\\Classes\\' + $e)",
-    "  $ck.SetValue('', $progId)",
-    "  $ow = $ck.CreateSubKey('OpenWithProgids'); $ow.SetValue($progId, [byte[]]@(), 'None'); $ow.Close(); $ck.Close()",
-    "  foreach ($uc in 'UserChoice', 'UserChoiceLatest') {",
-    "    $path = 'Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\FileExts\\' + $e + '\\' + $uc",
-    `    try { $cu.DeleteSubKeyTree($path, $false) } catch { Write-Host ("  " + $e + ": " + ${q(msg.notCleared)}) -ForegroundColor Yellow }`,
-    '  }',
-    '  Write-Host "  OK  $e" -ForegroundColor Green',
-    '}',
-    "Add-Type -Namespace S3V -Name Shell -MemberDefinition '[DllImport(\"shell32.dll\")] public static extern void SHChangeNotify(int e, uint f, System.IntPtr a, System.IntPtr b);'",
-    '[S3V.Shell]::SHChangeNotify(0x08000000, 0, [System.IntPtr]::Zero, [System.IntPtr]::Zero)',
-    `if (-not $dry) { Write-Host ${q(msg.done)} -ForegroundColor Green }`,
-  ];
-  return lines.join('\r\n') + '\r\n';
+  ].join('\n');
+  return (header + body).replace(/\r?\n/g, '\r\n');
 }
 
 function downloadScript(exts) {

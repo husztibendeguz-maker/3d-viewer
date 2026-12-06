@@ -17,14 +17,16 @@ Később bármikor elérhető az eszköztár **Fájltársítás** gombjával.
 ### Egy kattintással (ajánlott)
 Úgy, ahogy a Bambu Studio vagy a PrusaSlicer telepítője csinálja: a program legenerál egy kis beállító fájlt
 (`Simple-3D-Viewer-fajltarsitas.cmd`) a kiválasztott kiterjesztésekkel. Elindítva:
-1. megkeresi, milyen azonosítóval (ProgId, pl. `Chrome.3987825561`) regisztrálta a böngésző a telepített alkalmazást;
+1. megkeresi, milyen azonosítóval (ProgId, pl. `Chrome.3987825561`) regisztrálta a böngésző (Chrome, Edge…) a telepített alkalmazást;
+   ha ilyet nem talál, az alkalmazás Start menüs / asztali parancsikonjából (`--app-id=…`) saját azonosítót regisztrál
+   (`Simple3DViewer.Model`); ha az sincs, kiírja a hasonló nevű parancsikonokat hibakereséshez;
 2. a kiválasztott kiterjesztésekhez ezt állítja be alapértelmezettnek (`HKCU\Software\Classes\.ext`);
 3. törli az adott kiterjesztés korábbi egyéni választását (`UserChoice`), hogy az új beállítás érvényesüljön;
 4. szól az Intézőnek, hogy frissítse a társításokat.
 
 Csak a saját felhasználó beállításait módosítja, rendszergazdai jog nem kell. Mivel internetről letöltött fájl,
 a Windows első futtatáskor figyelmeztethet („További információ” → „Futtatás mindenképp”).
-Próbafuttatás változtatás nélkül: `S3V_DRYRUN=1` környezeti változóval.
+Próbafuttatás változtatás nélkül: `S3V_DRYRUN=1` környezeti változóval; a parancsikonos út kipróbálása: `S3V_FORCE_SHORTCUT=1`.
 
 ### Kézzel
 A „Inkább kézzel állítanám be a Windowsban” résznél: **Windows beállítások megnyitása** → Alapértelmezett alkalmazások →

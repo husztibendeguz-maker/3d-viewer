@@ -97,7 +97,23 @@ kbd { font: 11px ui-monospace, Consolas, monospace; color: var(--muted); border:
 }
 #viewport canvas.main { display: block; width: 100%; height: 100%; outline: none; }
 .label-layer { position: absolute; inset: 0; pointer-events: none; z-index: 2; }
-.viewcube { position: absolute; top: 6px; right: 6px; width: 150px; height: 150px; z-index: 3; cursor: pointer; touch-action: none; }
+.viewcube-wrap { position: absolute; top: 4px; right: 4px; width: 180px; height: 206px; z-index: 3; pointer-events: none; transform-origin: top right; }
+.viewcube { position: absolute; left: 22px; top: 22px; width: 136px; height: 136px; cursor: pointer; touch-action: none; pointer-events: auto; }
+.vc-controls { position: absolute; left: 0; top: 0; width: 180px; height: 180px; overflow: visible; }
+.vc-btn { pointer-events: auto; cursor: pointer; }
+.vc-arc { fill: none; stroke: #d3dbe5; stroke-width: 6; stroke-linecap: butt; }
+.vc-hit { fill: none; stroke: transparent; stroke-width: 16; }
+.vc-hitarea { fill: transparent; }
+.vc-head { fill: #d3dbe5; }
+.vc-btn:hover .vc-arc { stroke: #8fb0e6; }
+.vc-btn:hover .vc-head { fill: #8fb0e6; }
+.vc-menu {
+  position: absolute; right: 8px; top: 178px; pointer-events: auto; display: flex; align-items: center; gap: 2px;
+  padding: 2px 4px; border: 0; border-radius: 6px; background: transparent; cursor: pointer;
+}
+.vc-menu:hover { background: rgba(0, 0, 0, .06); }
+.vc-menu svg { width: 24px; height: 24px; }
+.vc-menu .caret { width: 10px; height: 10px; }
 
 .drop { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; z-index: 4; cursor: pointer; }
 .drop-card {
@@ -176,7 +192,7 @@ kbd { font: 11px ui-monospace, Consolas, monospace; color: var(--muted); border:
 
 @media (max-width: 760px) {
   .btn .lbl, .brand .name, .status-help { display: none; }
-  .viewcube { width: 112px; height: 112px; }
+  .viewcube-wrap { transform: scale(.72); }
   .hint { max-width: calc(100% - 130px); left: 10px; transform: none; }
   .panel { min-width: 0; }
 }

@@ -68,7 +68,10 @@ const VIEWS = {
   top: [0, 0, 1], bottom: [0, 0, -1], iso: [1, -1, 1],
 };
 
-const viewCube = new ViewCube(viewport, (d) => turnTo(d));
+const viewCube = new ViewCube(viewport, (d) => turnTo(d), {
+  onRotate: (kind) => rotateStep(kind),
+  onMenu: (button) => toggleMenu(viewsMenu, button),
+});
 
 const measure = new Measure({
   group: overlayGroup,
@@ -228,6 +231,17 @@ function fitView(dir) {
 
 /** Turn the camera to look from direction d, keeping the zoom (like clicking the view cube). */
 function turnTo(d) { flyTo({ dir: new THREE.Vector3().copy(d).normalize() }); }
+
+/** Turns the view 90°: up / down / left / right = look from that side, ccw / cw = roll the picture. */
+function rotateStep(kind) {
+  const q = camera.quaternion.clone();
+  const axis = { up: [1, 0, 0], down: [1, 0, 0], left: [0, 1, 0], right: [0, 1, 0], ccw: [0, 0, 1], cw: [0, 0, 1] }[kind];
+  const sign = { up: -1, down: 1, left: -1, right: 1, ccw: -1, cw: 1 }[kind];
+  if (!axis) return;
+  const r = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(...axis).applyQuaternion(q), (sign * Math.PI) / 2);
+  const nq = r.multiply(q);
+  flyTo({ dir: new THREE.Vector3(0, 0, 1).applyQuaternion(nq), up: new THREE.Vector3(0, 1, 0).applyQuaternion(nq) });
+}
 
 function setView(name) { if (VIEWS[name]) turnTo(new THREE.Vector3(...VIEWS[name])); }
 

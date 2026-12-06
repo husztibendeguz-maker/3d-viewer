@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html>
+<head><meta charset="utf-8"><title>STEP debug</title>
+<style>body{font:13px ui-monospace,Consolas,monospace;padding:16px}</style></head>
+<body>
+<h3>STEP import debug (occt-import-js)</h3>
+<pre id="log"></pre>
+<script src="https://cdn.jsdelivr.net/npm/occt-import-js@0.0.23/dist/occt-import-js.js"></script>
+<script>
+// Usage: tools/debug-step.html?file=../_test/robot.step&defl=0.0008
+const logEl = document.getElementById('log');
+const log = (m) => { logEl.textContent += m + '\n'; };
+(async () => {
+  const q = new URLSearchParams(location.search);
+  const file = q.get('file');
+  const t0 = performance.now();
+  const occt = await occtimportjs({ locateFile: (p) => 'https://cdn.jsdelivr.net/npm/occt-import-js@0.0.23/dist/' + p });
+  log(`occt ready ${Math.round(performance.now() - t0)} ms`);
+  const buf = new Uint8Array(await (await fetch(file)).arrayBuffer());
+  log(`file ${file}: ${(buf.length / 1e6).toFixed(1)} MB`);
+  const params = q.get('defl') === 'null' ? null : {
+    linearUnit: 'millimeter', linearDeflectionType: 'bounding_box_ratio',
+    linearDeflection: parseFloat(q.get('defl') || '0.0008'), angularDeflection: parseFloat(q.get('ang') || '0.35'),
+  };
+  const t1 = performance.now();
+  let res;
+  try { res = occt.ReadStepFile(buf, params); } catch (e) { log('THROW: ' + (e.stack || e)); return; }
+  log(`read ${Math.round(performance.now() - t1)} ms, success=${res.success}, wasmMemory=${(occt.HEAPU8.buffer.byteLength / 1048576).toFixed(0)} MB`);
+  if (!res.success) return;
+  const meshes = res.meshes || [];
+  let tris = 0, empty = 0;
+  for (const m of meshes) { const n = m.index ? m.index.array.length / 3 : 0; tris += n; if (!n) empty++; }
+  log(`meshes=${meshes.length} emptyMeshes=${empty} triangles=${tris}`);
+  const walk = (node, depth, acc) => { acc.nodes++; acc.meshRefs += (node.meshes || []).length; acc.maxDepth = Math.max(acc.maxDepth, depth); (node.children || []).forEach((c) => walk(c, depth + 1, acc)); return acc; };
+  const acc = walk(res.root, 0, { nodes: 0, meshRefs: 0, maxDepth: 0 });
+  log(`tree nodes=${acc.nodes} meshRefs=${acc.meshRefs} maxDepth=${acc.maxDepth} rootName=${res.root && res.root.name}`);
+  if (meshes[0]) {
+    const p = meshes[0].attributes.position.array;
+    log(`mesh0 name=${meshes[0].name} verts=${p.length / 3} first=${p.slice(0, 6).map((v) => v.toFixed(3)).join(',')}`);
+    let nan = 0; for (const m of meshes) for (const v of m.attributes.position.array) if (!Number.isFinite(v)) { nan++; break; }
+    log(`meshes with non-finite coords=${nan}`);
+  }
+  window.__res = { meshes: meshes.length, tris };
+  log('DONE');
+})();
+</script>
+</body>
+</html>

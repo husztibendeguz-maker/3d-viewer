@@ -335,13 +335,31 @@ function toast(msg) {
 }
 
 async function loadBuffer(name, buffer) {
-  showLoading(t('processing', { name }));
+  const started = performance.now();
+  let stage = null;
+  let big = false;
+  const render = () => {
+    const sec = Math.round((performance.now() - started) / 1000);
+    const clock = `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`;
+    let txt = t('processing', { name });
+    if (big) txt += `\n${t('bigFile')}`;
+    if (stage) txt += `\n${t(`stage_${stage}`)}${count ? ` ${count}` : ''}`;
+    showLoading(`${txt}\n${clock}`);
+  };
+  let count = '';
+  render();
+  const clockTimer = setInterval(render, 1000);
   await new Promise((r) => setTimeout(r, 30)); // let the spinner appear
   try {
-    const parts = await loadModel(name, buffer);
+    const parts = await loadModel(name, buffer, (s, info) => {
+      if (s === 'big') big = true; else stage = s;
+      count = info?.total ? `${info.done} / ${info.total}` : '';
+      render();
+    });
     if (!parts.length) throw new Error(t('emptyModel'));
     setModel(parts, name);
   } finally {
+    clearInterval(clockTimer);
     hideLoading();
   }
 }

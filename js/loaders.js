@@ -10,53 +10,98 @@ const MESH = ['stl', 'obj', 'ply', '3mf', 'gltf', 'glb', 'fbx'];
 export const extOf = (name) => (name.includes('.') ? name.split('.').pop() : '').toLowerCase();
 export const isSupported = (name) => { const e = extOf(name); return e in CAD || MESH.includes(e); };
 
-export async function loadModel(name, buffer) {
+/**
+ * onProgress(stage) is called with: 'big' (large-file mode), 'init', 'read', 'transfer', 'mesh', 'extract'.
+ */
+export async function loadModel(name, buffer, onProgress = () => {}) {
   const ext = extOf(name);
-  if (ext in CAD) return loadCad(CAD[ext], buffer);
+  if (ext in CAD) return loadCad(CAD[ext], buffer, onProgress);
   if (MESH.includes(ext)) return loadMesh(ext, buffer);
   throw new Error('Unsupported format');
 }
 
-/* ---------------- CAD (worker) ---------------- */
+/* ---------------- CAD (workers) ---------------- */
 
-let worker = null;
+// STEP files above this size go straight to the large-file worker (occt-import-js would run out of memory)
+const BIG_STEP_BYTES = 40 * 1024 * 1024;
+
 let seq = 0;
-const pending = new Map();
 
-function getWorker() {
-  if (worker) return worker;
-  worker = new Worker(new URL('./occt-worker.js', import.meta.url));
-  worker.onmessage = (e) => {
-    const p = pending.get(e.data.id);
-    if (!p) return;
-    pending.delete(e.data.id);
-    if (e.data.ok) p.resolve(e.data); else p.reject(new Error(e.data.error));
+/** A worker wrapper: one job at a time is enough here. */
+function makeWorkerHost(url, options) {
+  const host = { worker: null, pending: new Map() };
+  host.get = () => {
+    if (host.worker) return host.worker;
+    const w = new Worker(url, options);
+    w.onmessage = (e) => {
+      const p = host.pending.get(e.data.id);
+      if (!p) return;
+      if (e.data.progress) {
+        if (e.data.memMB) console.debug('CAD worker', e.data.progress, e.data.done, '/', e.data.total, 'wasm MB', e.data.memMB);
+        p.onProgress?.(e.data.progress, e.data);
+        return;
+      }
+      host.pending.delete(e.data.id);
+      if (e.data.ok) p.resolve(e.data); else p.reject(new Error(e.data.error));
+    };
+    w.onerror = (e) => {
+      e.preventDefault?.();
+      const err = new Error(e.message || 'CAD worker error');
+      for (const p of host.pending.values()) p.reject(err);
+      host.pending.clear();
+      host.terminate();
+    };
+    host.worker = w;
+    return w;
   };
-  worker.onerror = (e) => {
-    const err = new Error(e.message || 'CAD worker error');
-    for (const p of pending.values()) p.reject(err);
-    pending.clear();
-    worker.terminate();
-    worker = null;
-  };
-  return worker;
+  host.run = (msg, transfer, onProgress) => new Promise((resolve, reject) => {
+    const id = ++seq;
+    host.pending.set(id, { resolve, reject, onProgress });
+    host.get().postMessage({ id, ...msg }, transfer);
+  });
+  // Terminating releases all WebAssembly memory (it never shrinks otherwise)
+  host.terminate = () => { host.worker?.terminate(); host.worker = null; };
+  return host;
 }
+
+const smallCad = makeWorkerHost(new URL('./occt-worker.js', import.meta.url));
+const bigCad = makeWorkerHost(new URL('./occt-big-worker.js', import.meta.url), { type: 'module' });
 
 /** Starts downloading the OpenCascade WebAssembly in the background. */
 export function prewarmCad() {
-  getWorker().postMessage({ warm: true });
+  smallCad.get().postMessage({ warm: true });
 }
 
-function runWorker(format, buffer) {
-  return new Promise((resolve, reject) => {
-    const id = ++seq;
-    pending.set(id, { resolve, reject });
-    getWorker().postMessage({ id, format, buffer }, [buffer]);
-  });
+async function loadBigStep(buffer, onProgress) {
+  onProgress('big');
+  try {
+    return await bigCad.run({ buffer }, [buffer], onProgress);
+  } finally {
+    bigCad.terminate();
+  }
 }
 
-async function loadCad(format, buffer) {
-  const res = await runWorker(format, buffer);
+async function loadCad(format, buffer, onProgress) {
+  let res;
+  if (format === 'step' && buffer.byteLength > BIG_STEP_BYTES) {
+    res = await loadBigStep(buffer, onProgress);
+  } else {
+    // Keep a copy so the large-file path can retry if the normal reader runs out of memory
+    const backup = format === 'step' ? buffer.slice(0) : null;
+    let failed = null;
+    try {
+      res = await smallCad.run({ format, buffer }, [buffer]);
+    } catch (err) {
+      failed = err;
+    }
+    const empty = !res || !res.meshes.some((m) => m.index.length);
+    if (empty && backup) {
+      smallCad.terminate();
+      res = await loadBigStep(backup, onProgress);
+    } else if (failed) {
+      throw failed;
+    }
+  }
   return res.meshes.map((m) => {
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.BufferAttribute(m.position, 3));

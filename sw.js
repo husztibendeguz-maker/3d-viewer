@@ -4,7 +4,7 @@
    - Libraries from the CDN (versioned, never change): cache first.
    - Android "Share" -> 3D Viewer: the shared file is parked in a cache and the app picks it up. */
 
-const VERSION = 'v1';
+const VERSION = 'v2';
 const APP_CACHE = `app-${VERSION}`;
 const LIB_CACHE = 'libs-v1';
 const SHARE_CACHE = 'share-inbox';
@@ -20,6 +20,8 @@ const APP_FILES = [
   'js/measure.js',
   'js/viewcube.js',
   'js/occt-worker.js',
+  'js/occt-big-worker.js',
+  'js/face-edges.js',
   'icons/favicon.svg',
   'icons/icon-192.png',
   'icons/icon-512.png',

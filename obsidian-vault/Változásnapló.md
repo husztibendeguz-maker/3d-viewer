@@ -21,4 +21,6 @@ Vissza: [[00 Kezdőlap]]
 - Egy kattintásos `.cmd` beállító fájl a böngészős változathoz; egy másik gépen nem találta az alkalmazást.
 - **[[Asztali alkalmazás]] (Windows)**: telepítő (UAC), első indításkor fájltársítás ablak Windows-engedéllyel,
   frissítésjelzés és frissítés gombnyomásra, eltávolítás az alkalmazás menüjéből (mindent töröl), a régi böngészős
-  változat eltávolítása. A weboldal Windowson az asztali telepítőt kínálja.
+  változat eltávolítása. A weboldal Windowson az asztali telepítőt kínálja. Első kiadás: **v1.0.0**.
+- **v1.0.1**: önjavítás: a böngészős változat eltávolítása után ottmaradt, nem létező bejegyzésre mutató alapértelmezések
+  törlése (emiatt nyílt volna a `.step` továbbra is a régi változattal).

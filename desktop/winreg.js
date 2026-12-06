@@ -221,6 +221,34 @@ exit 0
 `;
 }
 
+/**
+ * Self-repair, run at every start and after the browser version is gone: for our extensions, drop the
+ * current user's default / choice / "Open with" entries that point to a registration that no longer
+ * exists (Chrome leaves such entries behind when its app is uninstalled, and they hide our default).
+ */
+function healScript() {
+  return PRELUDE + String.raw`
+function Test-ProgId($p) {
+  if (-not $p) { return $true }
+  return [bool]($cu.OpenSubKey('Software\Classes\' + $p)) -or [bool]($lm.OpenSubKey('Software\Classes\' + $p))
+}
+$changed = $false
+foreach ($e in $allExts) {
+  $cls = Get-Val $cu ('Software\Classes\' + $e) ''
+  if ($cls -and -not (Test-ProgId $cls)) { Remove-Default $cu $e; $changed = $true }
+  $uc = Get-UserChoice $e
+  if ($uc -and -not (Test-ProgId $uc)) { Remove-UserChoice $e; $changed = $true }
+  $ow = $cu.OpenSubKey('Software\Classes\' + $e + '\OpenWithProgids', $true)
+  if ($ow) {
+    foreach ($v in $ow.GetValueNames()) { if ($v -and -not (Test-ProgId $v)) { try { $ow.DeleteValue($v, $false); $changed = $true } catch {} } }
+    $ow.Close()
+  }
+}
+if ($changed) { Notify-Shell }
+exit 0
+`;
+}
+
 /* ---------- runners ---------- */
 
 function runPs(script) {
@@ -263,9 +291,12 @@ async function findBrowserApps() {
   try { return JSON.parse(r.stdout) || []; } catch { return []; }
 }
 
+const heal = () => runPs(healScript());
+
 /** Runs Chrome's / Edge's own uninstall command; the browser asks for confirmation itself. */
 async function removeBrowserApps(apps) {
   await runPs(browserCleanupScript());
+  if (apps.length) watchBrowserRemoval();
   for (const a of apps) {
     if (!/--uninstall-app-id=/.test(String(a.command))) continue;
     // the stored command line already carries its own quoting: let cmd.exe run it as it is
@@ -275,9 +306,24 @@ async function removeBrowserApps(apps) {
   }
 }
 
+/** Once the browser has really removed its app (the user confirms in its window), repair what it left. */
+let watching = null;
+function watchBrowserRemoval() {
+  if (watching) return;
+  const started = Date.now();
+  watching = setInterval(async () => {
+    const left = await findBrowserApps();
+    if (!left.length || Date.now() - started > 10 * 60 * 1000) {
+      clearInterval(watching);
+      watching = null;
+      await heal();
+    }
+  }, 4000);
+}
+
 module.exports = {
   FORMATS, ALL_EXTS, ERROR_CANCELLED,
-  queryScript, machineScript, userScript, unregisterScript, browserAppsScript, browserCleanupScript,
+  queryScript, machineScript, userScript, unregisterScript, browserAppsScript, browserCleanupScript, healScript,
   runPs, runPsSync, runElevated,
-  queryAssociations, findBrowserApps, removeBrowserApps,
+  queryAssociations, findBrowserApps, removeBrowserApps, heal,
 };

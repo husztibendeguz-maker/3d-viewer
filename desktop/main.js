@@ -147,6 +147,7 @@ function startApp() {
     if (code === winreg.ERROR_CANCELLED) return { ok: false, cancelled: true };
     if (code !== 0) return { ok: false, error: `code ${code}` };
     await winreg.runPs(winreg.userScript(selected));
+    await winreg.heal();
     return { ok: true, state: await winreg.queryAssociations() };
   });
 
@@ -200,6 +201,7 @@ function startApp() {
     Menu.setApplicationMenu(null);
     protocol.handle('app', serve);
     createWindow();
+    winreg.heal(); // repair defaults another program left pointing to nothing
     setTimeout(checkUpdates, 8000);
     setInterval(checkUpdates, 6 * 60 * 60 * 1000);
   });

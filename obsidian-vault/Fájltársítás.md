@@ -29,6 +29,12 @@ A felhasználónál:
   felülbírálást (`HKCU\Software\Classes\.ext`), hogy a gépszintű beállítás érvényesüljön;
 - a régi, böngészős változathoz készült beállító fájl maradékát (`Simple3DViewer.Model`).
 
+### Önjavítás
+A Chrome a böngészős változat eltávolításakor törli a saját bejegyzését, de a `.step` alapértelmezését és a „Társítás”
+listát ráhagyja a már nem létező bejegyzésre, ami eltakarja a mi beállításunkat. Ezért az alkalmazás **minden indításkor**,
+az Alkalmaz után és a böngészős változat tényleges eltávolítása után kitakarítja a 13 kiterjesztésnél a felhasználó
+olyan beállításait, amelyek nem létező bejegyzésre mutatnak (`healScript` a `desktop/winreg.js`-ben). Ez a v1.0.1 óta van.
+
 ## A webes változatban
 A böngészőben futó oldal nem tud Windows-beállítást módosítani. Windowson ezért az eszköztáron a
 **Windows-alkalmazás** gomb jelenik meg (az asztali telepítő letöltése). A böngészőből telepített változatban

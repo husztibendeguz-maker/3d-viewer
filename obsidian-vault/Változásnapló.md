@@ -18,3 +18,7 @@ Vissza: [[00 Kezdőlap]]
 - Obsidian vault a dokumentációhoz (ez).
 - [[Fájltársítás]] ablak: formátumonkénti pipák ikonokkal, „Összes” pipa, Windows-beállítás útmutató.
 - Az alkalmazás új neve: **Simple 3D Viewer**.
+- Egy kattintásos `.cmd` beállító fájl a böngészős változathoz; egy másik gépen nem találta az alkalmazást.
+- **[[Asztali alkalmazás]] (Windows)**: telepítő (UAC), első indításkor fájltársítás ablak Windows-engedéllyel,
+  frissítésjelzés és frissítés gombnyomásra, eltávolítás az alkalmazás menüjéből (mindent töröl), a régi böngészős
+  változat eltávolítása. A weboldal Windowson az asztali telepítőt kínálja.

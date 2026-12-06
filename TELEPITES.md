@@ -6,6 +6,15 @@ eszközre telepíthető. A frissítéseket elég a tárhelyre feltölteni, az es
 A tárhelyre **csak maga a program** kerül fel. A megnyitott STEP/STL fájlok mindig csak a saját
 eszközödön dolgozódnak fel, sehova nem töltődnek fel.
 
+## Windows: asztali alkalmazás
+
+Windowsra rendes telepítő is van (fájltársítás, frissítésjelzés, eltávolítás a programból):
+<https://github.com/husztibendeguz-maker/3d-viewer/releases/latest/download/Simple-3D-Viewer-Setup.exe>
+
+Új asztali verzió kiadása: push a `main` ágra, majd egy új címke (`git tag v1.0.1`, `git push origin v1.0.1`).
+A GitHub Actions megépíti és kiadja; a telepített programok jelzik az új verziót.
+Részletek: `obsidian-vault/Asztali alkalmazás.md`.
+
 ## Mit kell feltölteni?
 
 Ezeket a fájlokat és mappákat, a mappaszerkezetet megtartva:

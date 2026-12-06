@@ -4,7 +4,7 @@ tags: [simple-3d-viewer, moc]
 # Simple 3D Viewer
 
 CAD-szerű, **csak megtekintésre** szolgáló 3D nézegető STEP (elsősorban Onshape), STL és más 3D formátumokhoz.
-Telepíthető webes alkalmazás (PWA), Windowson és Androidon fut, magától frissül.
+Webes alkalmazás (PWA, Androidon és böngészőben) és telepíthető Windows-program ([[Asztali alkalmazás]]).
 
 - Élő változat: https://husztibendeguz-maker.github.io/3d-viewer/
 - Forráskód: https://github.com/husztibendeguz-maker/3d-viewer
@@ -22,6 +22,7 @@ Telepíthető webes alkalmazás (PWA), Windowson és Androidon fut, magától fr
 
 ## Telepítés és üzemeltetés
 - [[Telepítés]]: Windows, Android
+- [[Asztali alkalmazás]]: Windows-telepítő, frissítés, eltávolítás
 - [[Frissítés]]: hogyan jut el az új verzió az eszközökre
 - [[Közzététel GitHub Pages-en]]
 

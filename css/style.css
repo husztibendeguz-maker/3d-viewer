@@ -101,12 +101,12 @@ kbd { font: 11px ui-monospace, Consolas, monospace; color: var(--muted); border:
 .viewcube { position: absolute; left: 22px; top: 22px; width: 136px; height: 136px; cursor: pointer; touch-action: none; pointer-events: auto; }
 .vc-controls { position: absolute; left: 0; top: 0; width: 180px; height: 180px; overflow: visible; }
 .vc-btn { pointer-events: auto; cursor: pointer; }
-.vc-arc { fill: none; stroke: #d3dbe5; stroke-width: 6; stroke-linecap: butt; }
+.vc-arc { fill: none; stroke: #9aa8bb; stroke-width: 6; stroke-linecap: butt; }
 .vc-hit { fill: none; stroke: transparent; stroke-width: 16; }
 .vc-hitarea { fill: transparent; }
-.vc-head { fill: #d3dbe5; }
-.vc-btn:hover .vc-arc { stroke: #8fb0e6; }
-.vc-btn:hover .vc-head { fill: #8fb0e6; }
+.vc-head { fill: #9aa8bb; }
+.vc-btn:hover .vc-arc { stroke: #2f6fde; }
+.vc-btn:hover .vc-head { fill: #2f6fde; }
 .vc-menu {
   position: absolute; right: 8px; top: 178px; pointer-events: auto; display: flex; align-items: center; gap: 2px;
   padding: 2px 4px; border: 0; border-radius: 6px; background: transparent; cursor: pointer;

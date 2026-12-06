@@ -70,6 +70,14 @@ select {
   box-shadow: 0 8px 24px rgba(20, 30, 50, .16); z-index: 50;
 }
 .menu.open { display: flex; }
+.flag { display: inline-flex; width: 26px; height: 13px; border-radius: 2px; overflow: hidden; box-shadow: 0 0 0 1px rgba(0, 0, 0, .18); flex: none; }
+.flag svg { width: 100%; height: 100%; display: block; }
+.lang-btn { gap: 4px; }
+.lang-btn .chev { width: 14px; height: 14px; }
+.menu-flags { min-width: 0; }
+.menu-flags button { justify-content: center; padding: 8px 12px; }
+.menu-flags button.active { background: var(--accent-soft); }
+.menu-flags .flag { width: 32px; height: 16px; }
 .menu button {
   display: flex; justify-content: space-between; align-items: center; gap: 16px;
   height: 38px; padding: 0 10px; border: 0; border-radius: 6px;
@@ -89,7 +97,7 @@ kbd { font: 11px ui-monospace, Consolas, monospace; color: var(--muted); border:
 }
 #viewport canvas.main { display: block; width: 100%; height: 100%; outline: none; }
 .label-layer { position: absolute; inset: 0; pointer-events: none; z-index: 2; }
-.viewcube { position: absolute; top: 10px; right: 10px; width: 120px; height: 120px; z-index: 3; cursor: pointer; touch-action: none; }
+.viewcube { position: absolute; top: 6px; right: 6px; width: 150px; height: 150px; z-index: 3; cursor: pointer; touch-action: none; }
 
 .drop { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; z-index: 4; cursor: pointer; }
 .drop-card {
@@ -168,7 +176,7 @@ kbd { font: 11px ui-monospace, Consolas, monospace; color: var(--muted); border:
 
 @media (max-width: 760px) {
   .btn .lbl, .brand .name, .status-help { display: none; }
-  .viewcube { width: 92px; height: 92px; }
+  .viewcube { width: 112px; height: 112px; }
   .hint { max-width: calc(100% - 130px); left: 10px; transform: none; }
   .panel { min-width: 0; }
 }

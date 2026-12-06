@@ -85,10 +85,10 @@
       <span class="lbl" data-i18n="install"></span>
     </button>
 
-    <select id="lang-select" aria-label="Language / Nyelv">
-      <option value="hu">HU</option>
-      <option value="en">EN</option>
-    </select>
+    <button id="btn-lang" class="btn lang-btn" type="button" aria-haspopup="menu" aria-label="Language / Nyelv" title="Language / Nyelv">
+      <span id="lang-flag" class="flag"></span>
+      <svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 10l5 5 5-5"/></svg>
+    </button>
   </header>
 
   <main id="viewport">
@@ -131,6 +131,11 @@
 </div>
 
 <div id="samples-menu" class="menu menu-wide" role="menu"></div>
+
+<div id="lang-menu" class="menu menu-flags" role="menu">
+  <button data-lang="hu" title="Magyar" aria-label="Magyar"><span class="flag"><svg viewBox="0 0 6 3"><path fill="#CD2A3E" d="M0 0h6v1H0z"/><path fill="#fff" d="M0 1h6v1H0z"/><path fill="#436F4D" d="M0 2h6v1H0z"/></svg></span></button>
+  <button data-lang="en" title="English" aria-label="English"><span class="flag"><svg viewBox="0 0 60 30"><path fill="#012169" d="M0 0h60v30H0z"/><path stroke="#fff" stroke-width="6" d="M0 0l60 30m0-30L0 30"/><path stroke="#C8102E" stroke-width="2.4" d="M0 0l60 30m0-30L0 30"/><path stroke="#fff" stroke-width="10" d="M30 0v30M0 15h60"/><path stroke="#C8102E" stroke-width="6" d="M30 0v30M0 15h60"/></svg></span></button>
+</div>
 
 <script type="module" src="js/main.js"></script>
 </body>

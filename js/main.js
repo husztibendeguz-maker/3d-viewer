@@ -499,7 +499,7 @@ if ('launchQueue' in window) {
 
 const viewsMenu = $('views-menu');
 const samplesMenu = $('samples-menu');
-const closeMenus = () => { viewsMenu.classList.remove('open'); samplesMenu.classList.remove('open'); };
+const closeMenus = () => { for (const m of document.querySelectorAll('.menu.open')) m.classList.remove('open'); };
 
 function toggleMenu(menu, button) {
   const open = !menu.classList.contains('open');
@@ -580,9 +580,17 @@ function setMeasure(on) {
 $('btn-measure').addEventListener('click', () => setMeasure(!measure.active));
 $('btn-clear').addEventListener('click', () => measure.clear());
 
-const langSelect = $('lang-select');
-langSelect.value = getLang();
-langSelect.addEventListener('change', () => setLang(langSelect.value));
+const langMenu = $('lang-menu');
+$('btn-lang').addEventListener('click', (e) => { e.stopPropagation(); toggleMenu(langMenu, e.currentTarget); });
+langMenu.addEventListener('click', (e) => {
+  const b = e.target.closest('[data-lang]');
+  if (b) { setLang(b.dataset.lang); closeMenus(); }
+});
+function renderLangButton() {
+  const lang = getLang();
+  $('lang-flag').innerHTML = langMenu.querySelector(`[data-lang="${lang}"] .flag`).innerHTML;
+  langMenu.querySelectorAll('[data-lang]').forEach((b) => b.classList.toggle('active', b.dataset.lang === lang));
+}
 
 function renderMeasureList(items) {
   const panel = $('measure-panel');
@@ -677,7 +685,7 @@ window.addEventListener('keydown', (e) => {
 
 function applyLanguage() {
   applyDom();
-  langSelect.value = getLang();
+  renderLangButton();
   updateProjButton();
   viewCube.setLabels({
     front: t('cubeFront'), back: t('cubeBack'), left: t('cubeLeft'),

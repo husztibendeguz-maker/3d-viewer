@@ -49,8 +49,9 @@ const controls = new OrbitControls(camera, renderer.domElement);
 controls.enableDamping = false;
 controls.zoomToCursor = true;
 controls.screenSpacePanning = true;
-controls.mouseButtons = { LEFT: THREE.MOUSE.ROTATE, MIDDLE: THREE.MOUSE.PAN, RIGHT: THREE.MOUSE.PAN };
-controls.touches = { ONE: THREE.TOUCH.ROTATE, TWO: THREE.TOUCH.DOLLY_PAN };
+controls.enableRotate = false; // free rotation is handled below (OrbitControls stops at the poles)
+controls.mouseButtons = { LEFT: null, MIDDLE: THREE.MOUSE.PAN, RIGHT: THREE.MOUSE.PAN };
+controls.touches = { ONE: null, TWO: THREE.TOUCH.DOLLY_PAN };
 controls.addEventListener('change', invalidate);
 controls.addEventListener('start', () => { anim = null; });
 
@@ -151,45 +152,59 @@ requestAnimationFrame(frame);
 
 function currentDir() { return camera.position.clone().sub(controls.target).normalize(); }
 
-function safeDir(v) {
-  const d = new THREE.Vector3().copy(v).normalize();
-  if (Math.abs(d.x) < 1e-6 && Math.abs(d.y) < 1e-6) d.y = -1e-4; // looking straight down/up: keep "front" at the bottom
-  return d.normalize();
+/** Screen "up" for a standard view direction: Z up, except looking straight down/up (front stays at the bottom). */
+function upFor(dir) {
+  const d = dir.clone().normalize();
+  if (Math.abs(d.z) > 0.999) return new THREE.Vector3(0, d.z > 0 ? 1 : -1, 0);
+  return new THREE.Vector3(0, 0, 1);
 }
 
-function flyTo({ target, dir, dist, zoom }, duration = 380) {
+/** Camera orientation looking from direction `dir` (target -> camera) with screen-up `up`. */
+function orientationFor(dir, up) {
+  return new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().lookAt(dir, new THREE.Vector3(), up));
+}
+
+function flyTo({ target, dir, up, dist, zoom }, duration = 380) {
   const from = {
     target: controls.target.clone(),
-    dir: currentDir(),
+    q: camera.quaternion.clone(),
     dist: camera.position.distanceTo(controls.target),
     zoom: camera.zoom,
   };
   const to = {
     target: target ? target.clone() : from.target.clone(),
-    dir: (dir || from.dir).clone().normalize(),
+    q: dir ? orientationFor(dir.clone().normalize(), up || upFor(dir)) : from.q.clone(),
     dist: dist ?? from.dist,
     zoom: zoom ?? from.zoom,
   };
-  anim = { from, to, q: new THREE.Quaternion().setFromUnitVectors(from.dir, to.dir), start: performance.now(), duration };
+  anim = { from, to, start: performance.now(), duration };
   stepAnim(anim.start);
 }
 
 function stepAnim(now) {
-  const { from, to, q, start, duration } = anim;
+  const { from, to, start, duration } = anim;
   const k = duration > 0 ? Math.min(1, Math.max(0, (now - start) / duration)) : 1;
   const e = k < 0.5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2;
-  const dir = k >= 1 ? to.dir.clone() : from.dir.clone().applyQuaternion(new THREE.Quaternion().slerpQuaternions(new THREE.Quaternion(), q, e));
+  const q = new THREE.Quaternion().slerpQuaternions(from.q, to.q, e);
   const target = from.target.clone().lerp(to.target, e);
   const dist = from.dist + (to.dist - from.dist) * e;
-  camera.position.copy(target).addScaledVector(dir, dist);
-  controls.target.copy(target);
+  applyOrientation(q, target, dist);
   if (camera.isOrthographicCamera) {
     camera.zoom = Math.exp(Math.log(from.zoom) + (Math.log(to.zoom) - Math.log(from.zoom)) * e);
     camera.updateProjectionMatrix();
   }
-  controls.update();
   invalidate();
   if (k >= 1) anim = null;
+}
+
+/** Places the camera at `target + dist` along the orientation's view axis, with its screen-up from the orientation. */
+function applyOrientation(q, target = controls.target, dist = camera.position.distanceTo(controls.target)) {
+  const dir = new THREE.Vector3(0, 0, 1).applyQuaternion(q);
+  camera.up.set(0, 1, 0).applyQuaternion(q);
+  camera.position.copy(target).addScaledVector(dir, dist);
+  camera.quaternion.copy(q);
+  controls.target.copy(target);
+  controls.update();
 }
 
 function fitParams(dir) {
@@ -205,13 +220,14 @@ function fitParams(dir) {
   return { target: center, dir, dist: R * 4, zoom: ORTHO_HALF / (R * Math.max(1, 1 / aspect)) };
 }
 
+/** Fit keeps the current orientation unless a direction is given. */
 function fitView(dir) {
-  const p = fitParams(dir || currentDir());
+  const p = fitParams(dir);
   if (p) flyTo(p);
 }
 
 /** Turn the camera to look from direction d, keeping the zoom (like clicking the view cube). */
-function turnTo(d) { flyTo({ dir: safeDir(d) }); }
+function turnTo(d) { flyTo({ dir: new THREE.Vector3().copy(d).normalize() }); }
 
 function setView(name) { if (VIEWS[name]) turnTo(new THREE.Vector3(...VIEWS[name])); }
 
@@ -220,6 +236,8 @@ function setProjection(ortho) {
   anim = null;
   const target = controls.target.clone();
   const dir = currentDir();
+  const q = camera.quaternion.clone();
+  const up = camera.up.clone();
   const tanHalf = Math.tan(THREE.MathUtils.degToRad(perspCam.fov / 2));
   if (ortho) {
     const dist = perspCam.position.distanceTo(target);
@@ -231,12 +249,58 @@ function setProjection(ortho) {
     perspCam.position.copy(target).addScaledVector(dir, dist);
     camera = perspCam;
   }
+  camera.up.copy(up);
+  camera.quaternion.copy(q);
   camera.updateProjectionMatrix();
   controls.object = camera;
   controls.update();
   updateProjButton();
   invalidate();
 }
+
+/* ---------------- free rotation (no limits in any direction) ----------------
+   OrbitControls keeps "up" fixed and stops at the poles, so it only does pan and zoom here.
+   Dragging rotates the camera around the target about the screen axes, like a trackball. */
+
+const ROTATE_SPEED = 0.9;
+const rotation = { pointerId: null, x: 0, y: 0 };
+const touchPointers = new Set();
+
+function rotateBy(dx, dy) {
+  const k = (2 * Math.PI * ROTATE_SPEED) / renderer.domElement.clientHeight;
+  const screenUp = new THREE.Vector3(0, 1, 0).applyQuaternion(camera.quaternion);
+  const screenRight = new THREE.Vector3(1, 0, 0).applyQuaternion(camera.quaternion);
+  const q = new THREE.Quaternion().setFromAxisAngle(screenUp, -dx * k)
+    .multiply(new THREE.Quaternion().setFromAxisAngle(screenRight, -dy * k));
+  applyOrientation(q.multiply(camera.quaternion).normalize());
+  invalidate();
+}
+
+renderer.domElement.addEventListener('pointerdown', (e) => {
+  if (e.pointerType === 'touch') {
+    touchPointers.add(e.pointerId);
+    if (touchPointers.size > 1) { rotation.pointerId = null; return; } // two fingers: zoom / pan
+  } else if (e.button !== 0) {
+    return;
+  }
+  anim = null;
+  rotation.pointerId = e.pointerId;
+  rotation.x = e.clientX;
+  rotation.y = e.clientY;
+});
+renderer.domElement.addEventListener('pointermove', (e) => {
+  if (e.pointerId !== rotation.pointerId) return;
+  const dx = e.clientX - rotation.x, dy = e.clientY - rotation.y;
+  rotation.x = e.clientX;
+  rotation.y = e.clientY;
+  if (dx || dy) rotateBy(dx, dy);
+});
+const endRotation = (e) => {
+  touchPointers.delete(e.pointerId);
+  if (e.pointerId === rotation.pointerId) rotation.pointerId = null;
+};
+renderer.domElement.addEventListener('pointerup', endRotation);
+renderer.domElement.addEventListener('pointercancel', endRotation);
 
 function updateProjButton() {
   $('proj-label').textContent = t(camera.isOrthographicCamera ? 'projOrtho' : 'projPersp');
@@ -306,7 +370,7 @@ function setModel(parts, name) {
   measure.setScale(model.sphere.radius);
 
   anim = null;
-  const fp = fitParams(safeDir(new THREE.Vector3(...VIEWS.iso)));
+  const fp = fitParams(new THREE.Vector3(...VIEWS.iso));
   flyTo(fp, 0);
   $('drop').classList.add('hidden');
   updateStatus();
@@ -376,7 +440,12 @@ async function openFile(file) {
 }
 
 // for testing / automation from the console
-window.viewer = { loadBuffer, setView, fitView, setProjection, measure, get model() { return model; } };
+window.viewer = {
+  loadBuffer, setView, fitView, setProjection, measure,
+  get model() { return model; },
+  get camera() { return camera; },
+  get target() { return controls.target; },
+};
 
 const fileInput = $('file-input');
 fileInput.addEventListener('change', () => { openFile(fileInput.files[0]); fileInput.value = ''; });

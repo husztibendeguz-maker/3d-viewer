@@ -1,5 +1,5 @@
 ---
-tags: [3d-nezegeto, muszaki]
+tags: [simple-3d-viewer, muszaki]
 ---
 # Színek és árnyékolás
 

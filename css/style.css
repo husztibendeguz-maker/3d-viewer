@@ -181,6 +181,35 @@ kbd { font: 11px ui-monospace, Consolas, monospace; color: var(--muted); border:
 }
 .update-banner.hidden { display: none; }
 
+/* ---------- file association dialog ---------- */
+.modal { position: fixed; inset: 0; z-index: 100; display: flex; align-items: center; justify-content: center; background: rgba(20, 28, 40, .38); padding: 16px; }
+.modal.hidden { display: none; }
+.modal-card {
+  background: #fff; border-radius: 14px; box-shadow: 0 18px 50px rgba(15, 25, 40, .28);
+  width: min(560px, 100%); max-height: calc(100vh - 32px); overflow: auto; padding: 20px 22px 16px;
+}
+.modal-card h2 { margin: 0 0 6px; font-size: 19px; }
+.modal-card .muted { color: var(--muted); margin: 0 0 12px; font-size: 13.5px; line-height: 1.45; }
+.modal-card .small { font-size: 12.5px; }
+.assoc-all { display: flex; align-items: center; gap: 8px; font-weight: 600; padding: 8px 10px; border-bottom: 1px solid var(--line); cursor: pointer; }
+.assoc-list { display: flex; flex-direction: column; margin: 4px 0 12px; }
+.assoc-row { display: flex; align-items: center; gap: 12px; padding: 7px 10px; border-radius: 8px; cursor: pointer; }
+.assoc-row:hover { background: #f4f6f9; }
+.assoc-row input[type=checkbox], .assoc-all input { width: 18px; height: 18px; accent-color: var(--accent); flex: none; }
+.assoc-row > input { margin-left: auto; }
+.fmt-icon { width: 30px; height: 36px; flex: none; }
+.assoc-text { font-size: 14px; line-height: 1.3; }
+.assoc-text .exts { font: 12px ui-monospace, Consolas, monospace; color: var(--muted); }
+.assoc-text .muted { margin: 0; font-size: 12.5px; }
+.assoc-how { margin: 0 0 12px; padding-left: 20px; font-size: 13.5px; line-height: 1.5; }
+.assoc-settings { display: inline-flex; text-decoration: none; margin-bottom: 8px; }
+.assoc-row .ext { font: 14px ui-monospace, Consolas, monospace; min-width: 64px; }
+.assoc-row .btn.small { height: 28px; padding: 0 10px; font-size: 13px; margin-left: auto; }
+.done-tick { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--muted); cursor: pointer; }
+.assoc-row.done .ext { color: #2b8a3e; text-decoration: line-through; }
+.modal-actions { display: flex; justify-content: flex-end; gap: 8px; border-top: 1px solid var(--line); padding-top: 12px; }
+.btn:disabled { opacity: .5; cursor: default; }
+
 /* ---------- status bar ---------- */
 .statusbar {
   display: flex; gap: 16px; align-items: center; padding: 4px 10px;

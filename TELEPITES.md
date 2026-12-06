@@ -1,4 +1,4 @@
-# 3D Nézegető: közzététel, telepítés, frissítés
+# Simple 3D Viewer: közzététel, telepítés, frissítés
 
 Az alkalmazás egy webes app (PWA). Egyszer felteszed egy ingyenes tárhelyre, utána minden
 eszközre telepíthető. A frissítéseket elég a tárhelyre feltölteni, az eszközök maguktól átveszik őket.
@@ -54,7 +54,7 @@ Ezt a címet kell megnyitni az eszközökön.
 3. Ezután saját ikonnal, külön ablakban fut, a Start menüből is indítható, és internet nélkül is működik.
 
 **STEP fájlok megnyitása dupla kattintással:** jobb klikk egy `.step` fájlon → **Társítás** →
-**Másik alkalmazás választása** → **3D Nézegető** → pipáld be, hogy mindig ezzel nyissa meg.
+**Másik alkalmazás választása** → **Simple 3D Viewer** → pipáld be, hogy mindig ezzel nyissa meg.
 Első alkalommal a böngésző engedélyt kér a fájlok megnyitására, ezt engedélyezd.
 
 ### Android (Chrome)
@@ -63,7 +63,7 @@ Első alkalommal a böngésző engedélyt kér a fájlok megnyitására, ezt eng
 2. Koppints a **Telepítés** gombra, vagy a ⋮ menüben a **Telepítés** /
    **Hozzáadás a kezdőképernyőhöz** pontra.
 3. Fájl megnyitása: az alkalmazásban a **Megnyitás** gombbal, vagy egy fájlkezelőben
-   (vagy e-mail mellékletnél) **Megosztás** → **3D Nézegető**.
+   (vagy e-mail mellékletnél) **Megosztás** → **Simple 3D Viewer**.
 
 ## 3. Frissítés
 

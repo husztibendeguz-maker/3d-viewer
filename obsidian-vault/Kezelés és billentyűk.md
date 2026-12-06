@@ -1,5 +1,5 @@
 ---
-tags: [3d-nezegeto, hasznalat]
+tags: [simple-3d-viewer, hasznalat]
 ---
 # Kezelés és billentyűk
 

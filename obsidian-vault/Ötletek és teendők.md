@@ -1,5 +1,5 @@
 ---
-tags: [3d-nezegeto, teendo]
+tags: [simple-3d-viewer, teendo]
 ---
 # Ötletek és teendők
 

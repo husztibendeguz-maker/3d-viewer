@@ -1,5 +1,5 @@
 ---
-tags: [3d-nezegeto, telepites]
+tags: [simple-3d-viewer, telepites]
 ---
 # Frissítés
 

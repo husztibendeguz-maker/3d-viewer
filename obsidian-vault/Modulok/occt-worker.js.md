@@ -1,5 +1,5 @@
 ---
-tags: [3d-nezegeto, modul]
+tags: [simple-3d-viewer, modul]
 ---
 # occt-worker.js
 

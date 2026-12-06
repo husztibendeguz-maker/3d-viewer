@@ -2,7 +2,7 @@
    - App files (this site): network first, so every device gets the newest version when online,
      falling back to the cached copy when offline.
    - Libraries from the CDN (versioned, never change): cache first.
-   - Android "Share" -> 3D Viewer: the shared file is parked in a cache and the app picks it up. */
+   - Android "Share" -> Simple 3D Viewer: the shared file is parked in a cache and the app picks it up. */
 
 const VERSION = 'v2';
 const APP_CACHE = `app-${VERSION}`;
@@ -22,6 +22,7 @@ const APP_FILES = [
   'js/occt-worker.js',
   'js/occt-big-worker.js',
   'js/face-edges.js',
+  'js/assoc.js',
   'icons/favicon.svg',
   'icons/icon-192.png',
   'icons/icon-512.png',

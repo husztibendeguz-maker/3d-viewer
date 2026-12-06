@@ -5,6 +5,7 @@ import { t, getLang, setLang, onLangChange, applyDom, fmt } from './i18n.js';
 import { loadModel, isSupported, extOf, prewarmCad } from './loaders.js';
 import { ViewCube } from './viewcube.js';
 import { Measure } from './measure.js';
+import { openAssocDialog, maybeAskOnFirstRun, isWindows } from './assoc.js';
 
 THREE.Object3D.DEFAULT_UP.set(0, 0, 1); // Z-up, like Onshape and most CAD tools
 
@@ -744,6 +745,10 @@ window.addEventListener('focus', checkForUpdate);
 setInterval(checkForUpdate, 5 * 60 * 1000);
 
 let installPrompt = null;
+const assocBtn = $('btn-assoc');
+if (isWindows()) assocBtn.classList.remove('hidden');
+assocBtn.addEventListener('click', openAssocDialog);
+
 const installBtn = $('btn-install');
 window.addEventListener('beforeinstallprompt', (e) => {
   e.preventDefault();
@@ -759,7 +764,7 @@ installBtn.addEventListener('click', async () => {
 });
 window.addEventListener('appinstalled', () => installBtn.classList.add('hidden'));
 
-// A file shared to the app on Android ("Share" -> 3D Viewer) is parked by the service worker
+// A file shared to the app on Android ("Share" -> Simple 3D Viewer) is parked by the service worker
 async function openSharedFile() {
   const params = new URLSearchParams(location.search);
   if (!params.has('shared')) return;
@@ -782,6 +787,7 @@ openSharedFile();
 // and once installed everything also works offline.
 setTimeout(() => {
   try { prewarmCad(); } catch (err) { console.warn(err); }
+  maybeAskOnFirstRun();
   for (const m of ['STLLoader', 'PLYLoader', 'OBJLoader', '3MFLoader', 'GLTFLoader', 'FBXLoader']) {
     import(`three/addons/loaders/${m}.js`).catch(() => {});
   }

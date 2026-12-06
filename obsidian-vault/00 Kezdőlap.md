@@ -1,7 +1,7 @@
 ---
-tags: [3d-nezegeto, moc]
+tags: [simple-3d-viewer, moc]
 ---
-# 3D Nézegető
+# Simple 3D Viewer
 
 CAD-szerű, **csak megtekintésre** szolgáló 3D nézegető STEP (elsősorban Onshape), STL és más 3D formátumokhoz.
 Telepíthető webes alkalmazás (PWA), Windowson és Androidon fut, magától frissül.
@@ -18,6 +18,7 @@ Telepíthető webes alkalmazás (PWA), Windowson és Androidon fut, magától fr
 - [[Távolságmérés]]
 - [[Támogatott formátumok]]
 - [[Mintamodellek]]
+- [[Fájltársítás]]: alapértelmezett megnyitás Windowson
 
 ## Telepítés és üzemeltetés
 - [[Telepítés]]: Windows, Android

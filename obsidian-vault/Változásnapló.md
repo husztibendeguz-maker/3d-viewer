@@ -1,5 +1,5 @@
 ---
-tags: [3d-nezegeto, naplo]
+tags: [simple-3d-viewer, naplo]
 ---
 # Változásnapló
 
@@ -16,3 +16,5 @@ Vissza: [[00 Kezdőlap]]
 - Zászlós nyelvválasztó.
 - Új [[Nézetkocka]]: először lecsapott élek + XYZ tengelyek, majd lekerekítés, végül Onshape-stílus (fehér címkemezők, sarokpöttyök, forgató nyilak, nézetek menü); a nyilak sötétebbek lettek.
 - Obsidian vault a dokumentációhoz (ez).
+- [[Fájltársítás]] ablak: formátumonkénti pipák ikonokkal, „Összes” pipa, Windows-beállítás útmutató.
+- Az alkalmazás új neve: **Simple 3D Viewer**.

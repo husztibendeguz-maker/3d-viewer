@@ -78,6 +78,27 @@
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg>
     </button>
 
+    <span class="sep"></span>
+
+    <button id="btn-section" class="btn" data-i18n-title="sectionTip">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M12 3 20 7.5v9L12 21l-8-4.5v-9z" stroke-dasharray="2.2 2.2" opacity=".55"/><path d="M4 12.2 12 16.7l8-4.5L12 7.7z" fill="currentColor" fill-opacity=".22"/></svg>
+      <span class="lbl" data-i18n="section"></span>
+    </button>
+
+    <button id="btn-focus" class="btn" data-i18n-title="focusTip">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="3" fill="currentColor" fill-opacity=".25"/></svg>
+      <span class="lbl" data-i18n="focus"></span>
+    </button>
+
+    <button id="btn-hide" class="btn icon" data-i18n-title="hideTip">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3l18 18M10.6 5.6A9.7 9.7 0 0 1 12 5.5c6 0 9.5 6.5 9.5 6.5a17 17 0 0 1-3.1 3.9M6.3 7.3C3.9 9 2.5 12 2.5 12S6 18.5 12 18.5c1.8 0 3.4-.6 4.7-1.4"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/></svg>
+    </button>
+
+    <button id="btn-showall" class="btn hidden" data-i18n-title="showAllTip">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="3"/></svg>
+      <span id="showall-label" class="lbl-keep"></span>
+    </button>
+
     <span class="spacer"></span>
 
     <button id="btn-assoc" class="btn hidden" type="button" data-i18n-title="assocTip">
@@ -115,13 +136,38 @@
       </div>
     </div>
     <div id="hint" class="hint hidden"></div>
+    <div id="section-panel" class="panel section-panel hidden">
+      <div class="panel-row">
+        <span class="panel-head" data-i18n="section"></span>
+        <button id="sec-close" class="m-del" type="button" data-i18n-title="assocClose">×</button>
+      </div>
+      <div class="seg" id="sec-axes">
+        <button type="button" data-axis="x">X</button>
+        <button type="button" data-axis="y">Y</button>
+        <button type="button" data-axis="z">Z</button>
+        <button type="button" data-axis="view" data-i18n="secView" data-i18n-title="secViewTip"></button>
+        <button type="button" id="sec-flip" class="seg-icon" data-i18n-title="secFlip">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 4v16M7 4 4 7M7 4l3 3M17 20V4M17 20l-3-3M17 20l3-3"/></svg>
+        </button>
+      </div>
+      <input id="sec-slider" type="range" min="0" max="1000" step="1" value="500">
+      <div class="panel-row small">
+        <span id="sec-value"></span>
+        <label class="check"><input id="sec-plane" type="checkbox" checked><span data-i18n="secPlane"></span></label>
+      </div>
+      <div class="sec-hint" data-i18n="secDragHint"></div>
+    </div>
     <div id="measure-panel" class="panel hidden">
       <div class="panel-head" data-i18n="measurements"></div>
       <ol id="measure-list"></ol>
     </div>
     <div id="loading" class="loading hidden">
       <div class="spinner"></div>
-      <div id="loading-text"></div>
+      <div class="loading-body">
+        <div id="loading-text"></div>
+        <div id="loading-progress" class="progress hidden"><i id="loading-bar"></i></div>
+      </div>
+      <button id="loading-cancel" class="btn loading-cancel" type="button" data-i18n="loadingCancel"></button>
     </div>
     <div id="toast" class="toast hidden"></div>
     <button id="update-banner" class="update-banner hidden" type="button" data-i18n="updateReady"></button>
@@ -130,6 +176,7 @@
   <footer class="statusbar">
     <span id="status-file"></span>
     <span id="status-info"></span>
+    <span id="status-sel"></span>
     <span class="status-help" data-i18n="mouseHelp"></span>
   </footer>
 </div>
@@ -149,6 +196,18 @@
 <div id="lang-menu" class="menu menu-flags" role="menu">
   <button data-lang="hu" title="Magyar" aria-label="Magyar"><span class="flag"><svg viewBox="0 0 6 3"><path fill="#CD2A3E" d="M0 0h6v1H0z"/><path fill="#fff" d="M0 1h6v1H0z"/><path fill="#436F4D" d="M0 2h6v1H0z"/></svg></span></button>
   <button data-lang="en" title="English" aria-label="English"><span class="flag"><svg viewBox="0 0 60 30"><path fill="#012169" d="M0 0h60v30H0z"/><path stroke="#fff" stroke-width="6" d="M0 0l60 30m0-30L0 30"/><path stroke="#C8102E" stroke-width="2.4" d="M0 0l60 30m0-30L0 30"/><path stroke="#fff" stroke-width="10" d="M30 0v30M0 15h60"/><path stroke="#C8102E" stroke-width="6" d="M30 0v30M0 15h60"/></svg></span></button>
+</div>
+
+<div id="part-menu" class="menu" role="menu">
+  <div id="part-menu-title" class="menu-note"></div>
+  <button data-act="focus"><span data-i18n="focusThis"></span><kbd>I</kbd></button>
+  <button data-act="unfocus"><span data-i18n="focusExit"></span><kbd>Esc</kbd></button>
+  <button data-act="hide"><span data-i18n="hideSel"></span><kbd>H</kbd></button>
+  <button data-act="isolate"><span data-i18n="isolate"></span></button>
+  <button data-act="fit"><span data-i18n="fitSel"></span></button>
+  <div class="menu-sep"></div>
+  <button data-act="showall"><span data-i18n="showAll"></span><kbd>⇧H</kbd></button>
+  <button data-act="clearsel"><span data-i18n="clearSel"></span></button>
 </div>
 
 <div id="app-menu" class="menu" role="menu">

@@ -9,10 +9,12 @@ Vissza: [[00 Kezdőlap]]
 - **Bal gomb húzás**: forgatás ([[Szabad forgatás]])
 - **Jobb vagy középső gomb húzás**: mozgatás (pan)
 - **Görgő**: nagyítás a kurzor felé
+- **Bal kattintás**: alkatrész kijelölése (Ctrl/Shift: több) · **Jobb kattintás**: alkatrész menü ([[Fókusz mód és elrejtés]])
 
 ## Érintőképernyő
 - **Egy ujj**: forgatás
 - **Két ujj**: mozgatás és csippentéses nagyítás
+- **Koppintás**: kijelölés · **Hosszú nyomás**: alkatrész menü
 
 ## Billentyűk
 
@@ -26,6 +28,9 @@ Vissza: [[00 Kezdőlap]]
 | P | Ortografikus / perspektivikus vetítés |
 | M | Távolságmérés be/ki |
 | Shift (mérés közben) | Kör-középpont illesztés kikapcsolása |
-| Esc | Mérés megszakítása / kilépés |
+| I | Fókusz mód be/ki (a kijelölt alkatrészre) |
+| H / Shift+H | Kijelölt elrejtése / összes megjelenítése |
+| S | Metszet nézet be/ki ([[Metszet nézet]]) |
+| Esc | Menü / mérés / kijelölés / fókusz bezárása (ebben a sorrendben) |
 
 Lásd még: [[Nézetkocka]], [[Távolságmérés]]

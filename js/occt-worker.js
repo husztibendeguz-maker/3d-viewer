@@ -22,16 +22,23 @@ function getOcct() {
 
 const srgbToLinear = (c) => (c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4));
 
+/** Size of the WebAssembly memory in MB (it only grows; the pool restarts a worker that got too big). */
+function heapMB(occt) {
+  const len = occt.HEAPU8?.length ?? occt.wasmMemory?.buffer?.byteLength ?? 0;
+  return Math.round(len / 1048576);
+}
+
 self.onmessage = async (e) => {
-  const { id, format, buffer, warm } = e.data;
-  if (warm) { getOcct(); return; }
+  const { id, format, buffer, warm, params } = e.data;
+  if (warm) { getOcct().then(() => self.postMessage({ ready: true }), () => {}); return; }
   try {
     const occt = await getOcct();
     const bytes = new Uint8Array(buffer);
+    const p = params ? { ...PARAMS, ...params } : PARAMS;
     let res;
-    if (format === 'step') res = occt.ReadStepFile(bytes, PARAMS);
-    else if (format === 'iges') res = occt.ReadIgesFile(bytes, PARAMS);
-    else res = occt.ReadBrepFile(bytes, PARAMS);
+    if (format === 'step') res = occt.ReadStepFile(bytes, p);
+    else if (format === 'iges') res = occt.ReadIgesFile(bytes, p);
+    else res = occt.ReadBrepFile(bytes, p);
     if (!res || !res.success) throw new Error('OpenCascade could not read the file');
 
     const meshes = [];
@@ -77,7 +84,7 @@ self.onmessage = async (e) => {
       if (colors) transfer.push(colors.buffer);
       if (edges) transfer.push(edges.buffer);
     }
-    self.postMessage({ id, ok: true, meshes }, transfer);
+    self.postMessage({ id, ok: true, meshes, heapMB: heapMB(occt) }, transfer);
   } catch (err) {
     occtPromise = null; // re-initialise OpenCascade next time, in case its memory got corrupted
     self.postMessage({ id, ok: false, error: String((err && err.message) || err) });

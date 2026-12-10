@@ -16,6 +16,8 @@ Webes alkalmazás (PWA, Androidon és böngészőben) és telepíthető Windows-
 - [[Kezelés és billentyűk]]: egér, érintés, billentyűparancsok
 - [[Nézetkocka]]
 - [[Távolságmérés]]
+- [[Fókusz mód és elrejtés]]
+- [[Metszet nézet]]
 - [[Támogatott formátumok]]
 - [[Mintamodellek]]
 - [[Fájltársítás]]: alapértelmezett megnyitás Windowson
@@ -30,8 +32,8 @@ Webes alkalmazás (PWA, Androidon és böngészőben) és telepíthető Windows-
 ## Műszaki háttér
 - [[Architektúra]]: felépítés, könyvtárak, fájlok
 - [[Fejlesztés]]: helyi futtatás, tesztelés, git
-- Témák: [[Nagy STEP fájlok]] · [[Tesszellált STEP]] · [[Szabad forgatás]] · [[Színek és árnyékolás]] · [[CAD élek]]
-- Modulok: [[main.js]] · [[loaders.js]] · [[occt-worker.js]] · [[occt-big-worker.js]] · [[face-edges.js]] · [[measure.js]] · [[viewcube.js]] · [[i18n.js]] · [[sw.js]]
+- Témák: [[Párhuzamos STEP betöltés]] · [[Nagy STEP fájlok]] · [[Tesszellált STEP]] · [[Szabad forgatás]] · [[Színek és árnyékolás]] · [[CAD élek]]
+- Modulok: [[main.js]] · [[loaders.js]] · [[step-plan.js]] · [[parts.js]] · [[section.js]] · [[occt-worker.js]] · [[occt-big-worker.js]] · [[face-edges.js]] · [[measure.js]] · [[viewcube.js]] · [[i18n.js]] · [[sw.js]]
 
 ## Napló
 - [[Változásnapló]]

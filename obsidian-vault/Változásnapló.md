@@ -5,6 +5,13 @@ tags: [simple-3d-viewer, naplo]
 
 Vissza: [[00 Kezdőlap]]
 
+## 2026-12-10
+- **[[Párhuzamos STEP betöltés]]**: a STEP fájl alkatrészekre bontva, több szálon töltődik; az ismétlődő alkatrészek
+  egyszer hálózódnak; a modell menet közben jelenik meg; Mégse gomb; időkorlát és újrapróbálás; nagy fájloknál is színek.
+- Gyorsabb CAD él-kinyerés ([[face-edges.js]], ~6,5×).
+- **[[Fókusz mód és elrejtés]]**: kijelölés kattintással, jobb klikkes menü, fókusz mód, elrejtés / csak ez / összes.
+- **[[Metszet nézet]]**: X/Y/Z/nézet irányú vágósík, csúszka, 3D-ben húzható nyíl, kitöltött vágási felület.
+
 ## 2026-12-06
 - **Első változat**: STEP/IGES/BREP/STL/OBJ/PLY/3MF/glTF/FBX megnyitás, igazítás, nézetek, nézetkocka, CAD élek, távolságmérés, HU/EN, PWA (telepíthető, offline).
 - Telepítési útmutató (`TELEPITES.md`), `.gitignore`.

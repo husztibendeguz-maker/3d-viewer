@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
 import { computeBoundsTree, disposeBoundsTree, acceleratedRaycast } from 'three-mesh-bvh';
+import { pickFirst } from './pick.js';
 
 THREE.BufferGeometry.prototype.computeBoundsTree = computeBoundsTree;
 THREE.BufferGeometry.prototype.disposeBoundsTree = disposeBoundsTree;
@@ -30,7 +31,9 @@ function dotTexture() {
 
 export class Measure {
   /**
-   * opts: { group, dom, getCamera, getMeshes, invalidate, onChange(items), onHint(text|null), t, fmt }
+   * opts: { group, dom, getCamera, getMeshes, getClip, invalidate, onChange(items), onHint(text|null), t, fmt }
+   * Meshes may be placed with a matrix (repeated parts share one geometry); their edge arrays
+   * (mesh.userData.edges) are in the mesh's own coordinates.
    */
   constructor(opts) {
     Object.assign(this, opts);
@@ -90,10 +93,7 @@ export class Measure {
 
   setActive(on) {
     this.active = on;
-    if (on) {
-      // Build ray-cast acceleration structures once (fast hover even on big models)
-      for (const m of this.getMeshes()) if (!m.geometry.boundsTree) m.geometry.computeBoundsTree();
-    } else {
+    if (!on) {
       this.cancel();
       this.showSnap(null);
     }
@@ -114,14 +114,17 @@ export class Measure {
     const rect = this.dom.getBoundingClientRect();
     const ndc = new THREE.Vector2(((cx - rect.left) / rect.width) * 2 - 1, -((cy - rect.top) / rect.height) * 2 + 1);
     this.raycaster.setFromCamera(ndc, cam);
-    const hit = this.raycaster.intersectObjects(this.getMeshes(), false)[0];
+    const hit = pickFirst(this.raycaster, this.getMeshes(), { clip: this.getClip?.() || null });
     if (!hit) return null;
 
-    const p = hit.point;
     const mesh = hit.object;
-    const tol = (touch ? 22 : 10) * this.worldPerPixel(p, cam, rect.height);
     const arr = mesh.userData.edges;
-    if (!arr || !arr.length) return { type: 'face', point: p.clone() };
+    if (!arr || !arr.length) return { type: 'face', point: hit.point.clone() };
+    // snapping works in the part's own coordinates; results go back to world coordinates
+    const toWorld = mesh.matrixWorld;
+    const scale = toWorld.getMaxScaleOnAxis() || 1;
+    const p = hit.point.clone().applyMatrix4(new THREE.Matrix4().copy(toWorld).invert());
+    const tol = ((touch ? 22 : 10) * this.worldPerPixel(hit.point, cam, rect.height)) / scale;
 
     const px = p.x, py = p.y, pz = p.z;
     let bestSeg = -1, bestSegD = tol;
@@ -146,18 +149,26 @@ export class Measure {
     }
 
     if (bestSeg >= 0 && !noCenter) {
-      const c = this.circleFor(mesh, bestSeg);
-      if (c) return { type: 'center', point: c.center.clone(), circle: c };
+      const c = this.circleFor(arr, bestSeg);
+      if (c) {
+        const circle = {
+          center: c.center.clone().applyMatrix4(toWorld),
+          radius: c.radius * scale,
+          normal: c.normal.clone().transformDirection(toWorld),
+          closed: c.closed,
+        };
+        return { type: 'center', point: circle.center.clone(), circle };
+      }
     }
-    if (bestVert >= 0) return { type: 'vertex', point: new THREE.Vector3(arr[bestVert], arr[bestVert + 1], arr[bestVert + 2]) };
-    if (bestSeg >= 0) return { type: 'edge', point: segPt.clone() };
-    return { type: 'face', point: p.clone() };
+    if (bestVert >= 0) return { type: 'vertex', point: new THREE.Vector3(arr[bestVert], arr[bestVert + 1], arr[bestVert + 2]).applyMatrix4(toWorld) };
+    if (bestSeg >= 0) return { type: 'edge', point: segPt.clone().applyMatrix4(toWorld) };
+    return { type: 'face', point: hit.point.clone() };
   }
 
-  /** Connectivity of the edge segments of one mesh (built lazily). */
-  graph(mesh) {
-    if (mesh.userData.edgeGraph) return mesh.userData.edgeGraph;
-    const arr = mesh.userData.edges;
+  /** Connectivity of the edge segments of one edge array (built lazily, shared by repeated parts). */
+  graph(arr) {
+    if (!this.graphs) this.graphs = new WeakMap();
+    if (this.graphs.has(arr)) return this.graphs.get(arr);
     const nSeg = arr.length / 6;
     const inv = 1 / (this.scale * 1e-6);
     const ids = new Map();
@@ -172,21 +183,22 @@ export class Measure {
     for (let s = 0; s < nSeg; s++) { segA[s] = idOf(s * 6); segB[s] = idOf(s * 6 + 3); }
     const adj = Array.from({ length: pts.length / 3 }, () => []);
     for (let s = 0; s < nSeg; s++) { adj[segA[s]].push(s); adj[segB[s]].push(s); }
-    mesh.userData.edgeGraph = { segA, segB, adj, pts };
-    return mesh.userData.edgeGraph;
+    const g = { segA, segB, adj, pts };
+    this.graphs.set(arr, g);
+    return g;
   }
 
-  circleFor(mesh, seg) {
+  circleFor(arr, seg) {
     const c = this._circCache;
-    if (c && c.mesh === mesh && c.seg === seg) return c.res;
-    const res = this.fitCircle(mesh, seg);
-    this._circCache = { mesh, seg, res };
+    if (c && c.arr === arr && c.seg === seg) return c.res;
+    const res = this.fitCircle(arr, seg);
+    this._circCache = { arr, seg, res };
     return res;
   }
 
   /** Follows the chain of edge segments through the hovered one and checks if it is a circle / arc. */
-  fitCircle(mesh, seg) {
-    const { segA, segB, adj, pts } = this.graph(mesh);
+  fitCircle(arr, seg) {
+    const { segA, segB, adj, pts } = this.graph(arr);
     const walk = (startNode, out) => {
       let node = startNode, cur = seg;
       for (let n = 0; n < 5000; n++) {

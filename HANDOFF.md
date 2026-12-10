@@ -1,6 +1,7 @@
 # Simple 3D Viewer: átadási dokumentum (handoff)
 
 Állapot: **2026-12-10**, utolsó kiadás **v1.0.1** (commit `8853581`, `main`).
+Folyamatban (2026-12-10 este): párhuzamos STEP betöltés, fókusz mód / elrejtés, metszet nézet — lásd 8. pont „Nincs kipróbálva”.
 Ez a fájl egy új fejlesztőnek / AI-asszisztensnek szól: ebből (és a forráskódból) mindent tud folytatni.
 Részletesebb, témánkénti leírás: `obsidian-vault/` (31 jegyzet, magyarul; kezdőlap: `00 Kezdőlap.md`).
 
@@ -80,8 +81,13 @@ css/style.css           minden stílus (eszköztár, menük, nézetkocka, modál
 js/main.js              (804 sor) jelenet, kamera, saját kvaternió-trackball (szabad forgatás), nézetek, fitView,
                         anyagok + színkorlát, betöltés, eszköztár, menük, mérés UI, nyelv, PWA, webes frissítésfigyelés,
                         asztali mód indítása (initDesktop)
-js/loaders.js           formátumonkénti betöltés; CAD → workerek; normálvektor-ellenőrzés (normalsMatchWinding),
-                        rossz normáloknál toCreasedNormals(30°)
+js/loaders.js           formátumonkénti betöltés; STEP → szétbontás + OpenCascade worker pool (loadStepParallel,
+                        időkorlát, újrapróbálás, meshParams), többi CAD → egy worker; normálvektor-ellenőrzés
+js/step-plan.js         STEP indexelés bájtszinten, összeállítás-gráf, mátrixok, alkatrészenkénti önálló STEP (Node-ban is fut)
+js/step-plan-worker.js  modul worker: planStep + buildJob igény szerint (az eredeti fájl itt marad)
+js/parts.js             alkatrészek: kijelölés, fókusz (90% átlátszó többi), elrejtés, anyagváltozatok
+js/section.js           metszet: vágósík X/Y/Z/nézet, csúszka, húzható nyíl, stencil kitöltés
+js/pick.js              sugárkövetés: csak látható, vágósík szerint szűrve, lusta BVH
 js/occt-worker.js       klasszikus worker, occt-import-js 0.0.23 (STEP/IGES/BREP), színek, CAD élek
 js/occt-big-worker.js   modul worker, replicad-opencascadejs 1.2.1 (4 GB wasm) – 40 MB feletti STEP-ekhez, színek nélkül
 js/face-edges.js        CAD élek kinyerése (B-rep lapok határai)
@@ -108,6 +114,16 @@ Koordináták: **Z felfelé, mm**. Alapszín: `#a9b4c2`.
 ---
 
 ## 5. Fontos műszaki döntések és buktatók (amit már megtanultunk)
+
+**Párhuzamos STEP betöltés (2026-12-10)** — részletek: vault `Témák/Párhuzamos STEP betöltés.md`
+- A STEP-et JS bontja szét (`step-plan.js`): minden különböző geometria egy önálló kis STEP, ezeket N worker
+  (CPU-mag − 1, max 8, memória szerint kevesebb) olvassa occt-import-js-szel. Ismétlődő alkatrész egyszer hálózódik,
+  a jelenetben közös geometria + mátrix (`part.matrix`). A modell menet közben épül (`beginModel/addParts/finishModel`).
+- Hálózás finomsága: `meshParams` (fájlméret szerint 4 fokozat, abszolút eltérés a teljes modell átlójához mérve).
+- Ha a szétbontó nem érti a fájlt (`null`), marad a régi út (occt-worker / occt-big-worker).
+- A jelenet két menetben rajzol: `scene` (vágósíkkal) + metszet-kitöltés, majd `overlayScene` (mérés, sík) vágás nélkül.
+  A renderer `stencil: true`.
+- Mérés: az élek tömbje a rész saját koordinátáiban van, a `measure.js` oda-vissza transzformál.
 
 **Megjelenítés**
 - **Szabad forgatás** minden irányban: saját kvaternió-trackball; az OrbitControls csak pan/zoom (zoomToCursor, screenSpacePanning).
@@ -190,6 +206,9 @@ beállítások megmaradtak).
 ## 8. Nyitott kérdések, ismert korlátok, teendők
 
 **Nincs kipróbálva**
+- **A 2026-12-10-i változások böngészőben / asztali appban** (párhuzamos betöltés, fókusz, elrejtés, metszet): a felhőben
+  nem volt elérhető a three.js / OpenCascade CDN, csak a JS logika lett Node-ban tesztelve (szétbontó, élek, lint).
+  Első lépés: helyi szerver, a mintákon és a `_test/robot.step`-en kipróbálni, összevetni a `{ legacy: true }` úttal.
 - Eltávolítás az app ⋮ menüjéből (és az eltávolító `--s3v-unregister` lépése élesben).
 - Telepítés a **második felhasználó gépén** (ott a régi `.cmd` nem találta a PWA-t; Edge-dzsel is lehetett telepítve).
 - Edge-dzsel telepített PWA felismerése/eltávolítása (a logika általános, de csak Chrome-mal volt tesztelve).
@@ -200,16 +219,18 @@ beállítások megmaradtak).
 - `actions/upload-artifact@v4` Node 20 elavulási figyelmeztetést ad (működik).
 
 **Ötletek / teendők** (vault: `Ötletek és teendők.md`)
-- Színek betöltése a nagy fájl úton is; tesszellált STEP színe
+- Alkatrészlista panel; nagyon sok alkatrésznél BatchedMesh (kevesebb rajzolási hívás)
+- Tesszellált STEP színe
 - Teszt 100–150 alkatrészes összeállítással (teljesítmény, memória)
 - Érintőképernyős teszt Androidon (szabad forgatás, nézetkocka nyilai, mérés)
-- (opcionális) Alkatrészek elrejtése / átlátszóság; metszősík
 
 ---
 
 ## 9. Kezelés (röviden)
 
 Egér: bal = forgatás, jobb/középső = mozgatás, görgő = nagyítás a kurzor felé. Érintés: 1 ujj forgat, 2 ujj mozgat/nagyít.
+Bal kattintás: kijelölés (Ctrl/Shift: több) · jobb kattintás: alkatrész menü (fókusz, elrejtés, csak ez, ráközelítés).
 Billentyűk: `Ctrl+O` megnyitás · `F` igazítás · `1–6` elöl/hátul/bal/jobb/felül/alul · `0` izometrikus · `E` élek ·
-`P` orto/perspektíva · `M` mérés · `Shift` (mérés közben) kör-középpont illesztés ki · `Esc` mérés megszakítása.
+`P` orto/perspektíva · `M` mérés · `Shift` (mérés közben) kör-középpont illesztés ki · `I` fókusz · `H` elrejtés ·
+`Shift+H` mind látszik · `S` metszet · `Esc` menü/mérés/kijelölés/fókusz bezárása.
 Asztali app: jobb felső ⋮ menü → Fájltársítások…, Frissítések keresése, Böngészős változat eltávolítása, Eltávolítás…, verzió.

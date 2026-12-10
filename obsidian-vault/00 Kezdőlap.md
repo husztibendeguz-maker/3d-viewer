@@ -22,6 +22,7 @@ Webes alkalmazás (PWA, Androidon és böngészőben) és telepíthető Windows-
 
 ## Telepítés és üzemeltetés
 - [[Telepítés]]: Windows, Android
+- Átadás új fejlesztőnek: `HANDOFF.md` a repó gyökerében
 - [[Asztali alkalmazás]]: Windows-telepítő, frissítés, eltávolítás
 - [[Frissítés]]: hogyan jut el az új verzió az eszközökre
 - [[Közzététel GitHub Pages-en]]

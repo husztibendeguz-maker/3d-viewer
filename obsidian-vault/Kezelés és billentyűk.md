@@ -31,6 +31,6 @@ Vissza: [[00 Kezdőlap]]
 | I | Fókusz mód be/ki (a kijelölt alkatrészre) |
 | H / Shift+H | Kijelölt elrejtése / összes megjelenítése |
 | S | Metszet nézet be/ki ([[Metszet nézet]]) |
-| Esc | Menü / mérés / kijelölés / fókusz bezárása (ebben a sorrendben) |
+| Esc | Menü / mérés / fókusz / kijelölés bezárása (ebben a sorrendben) |
 
 Lásd még: [[Nézetkocka]], [[Távolságmérés]]

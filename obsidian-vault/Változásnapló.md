@@ -5,6 +5,11 @@ tags: [simple-3d-viewer, naplo]
 
 Vissza: [[00 Kezdőlap]]
 
+## 2026-12-12
+- Böngészőben kipróbálva: a 7 minta és a 96 MB-os `robot.step` (677 alkatrész) helyesen áll össze, alkatrészenként
+  1 mm-en belül egyezik a régi úttal; a robot 56–61 s alatt töltődik be (régi út: 188 s, színek nélkül).
+- [[Fókusz mód és elrejtés]]: fókuszban az `Esc` most rögtön kilép a fókuszból (eddig előbb a kijelölést szüntette meg).
+
 ## 2026-12-10
 - **[[Párhuzamos STEP betöltés]]**: a STEP fájl alkatrészekre bontva, több szálon töltődik; az ismétlődő alkatrészek
   egyszer hálózódnak; a modell menet közben jelenik meg; Mégse gomb; időkorlát és újrapróbálás; nagy fájloknál is színek.

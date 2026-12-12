@@ -1016,8 +1016,9 @@ window.addEventListener('keydown', (e) => {
     case 'escape':
       if (document.querySelector('.menu.open')) { closeMenus(); break; }
       if (measure.active) { if (measure.first) measure.cancel(); else setMeasure(false); break; }
-      if (parts.selected.size) { parts.clearSelection(); break; }
-      if (parts.focus) parts.setFocus(null);
+      // focus first: the on-screen hint and the part menu promise "Esc: exit focus"
+      if (parts.focus) { parts.setFocus(null); break; }
+      if (parts.selected.size) parts.clearSelection();
       break;
     default: return;
   }
